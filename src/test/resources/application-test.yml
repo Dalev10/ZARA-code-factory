@@ -14,6 +14,10 @@ app:
       secret: "secreto-fijo-usado-solo-en-tests-nunca-en-produccion-32bytes+"
       access-token-ttl-minutos: 15
       refresh-token-ttl-dias: 7
+    login:
+      # La suite inicia sesión cientos de veces desde la misma IP; el límite se prueba aparte.
+      intentos-por-minuto: 100000
+      cabecera-ip-cliente: ""
     mfa:
       # Clave AES-256 (32 bytes en base64) fija, solo para tests.
       encryption-key: "41M9dS8yxw4o+6oal6BDM8qx4647WusECIc9SUE4pck="

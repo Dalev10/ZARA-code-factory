@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -296,6 +297,52 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(new Cookie("refresh_token", refreshToken)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutConElAccessTokenLoRevocaDeInmediato() throws Exception {
+        crearUsuario("logout-access@ejemplo.com", "contraseñaSegura123", EstadoUsuario.ACTIVO);
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("logout-access@ejemplo.com", "contraseñaSegura123")))
+                .andExpect(status().isOk())
+                .andReturn();
+        String accessToken = com.jayway.jsonpath.JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+
+        // Autenticado pero sin el scope: 403, no 401.
+        mockMvc.perform(get("/api/v1/ventas").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/ventas").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * H-04: la cookie refresh_token va con SameSite=None, así que un sitio ajeno puede hacer que el
+     * navegador la envíe. El navegador también envía su Origin, y CORS rechaza la petición antes
+     * de que llegue al controlador: ni rota la cookie ni cierra la sesión.
+     */
+    @Test
+    void refreshYLogoutDesdeUnOrigenNoAutorizadoNoTocanLaSesion() throws Exception {
+        crearUsuario("csrf@ejemplo.com", "contraseñaSegura123", EstadoUsuario.ACTIVO);
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("csrf@ejemplo.com", "contraseñaSegura123")))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie cookie = new Cookie("refresh_token", extraerValorCookie(login));
+
+        mockMvc.perform(post("/api/v1/auth/logout").header("Origin", "https://sitio-ajeno.com").cookie(cookie))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/auth/refresh").header("Origin", "https://sitio-ajeno.com").cookie(cookie))
+                .andExpect(status().isForbidden());
+
+        // La cookie sigue vigente y sin rotar: el frontend autorizado la usa normalmente.
+        mockMvc.perform(post("/api/v1/auth/refresh").header("Origin", "http://localhost:8443").cookie(cookie))
+                .andExpect(status().isOk());
     }
 
     @Test

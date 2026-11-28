@@ -44,6 +44,7 @@ public class SecurityConfig {
     private static final String CUERPO_NO_AUTENTICADO = "{\"mensaje\":\"Se requiere autenticación\"}";
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final LimiteIntentosLoginFilter limiteIntentosLoginFilter;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -54,10 +55,11 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
-                .cors(Customizer.withDefaults())
+                .cors(Customizer.withDefaults()) // también es la defensa CSRF de refresh y logout (H-04)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
+                .addFilterBefore(limiteIntentosLoginFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(errores -> errores.authenticationEntryPoint(respuestaNoAutenticado()))
                 .authorizeHttpRequests(auth -> auth

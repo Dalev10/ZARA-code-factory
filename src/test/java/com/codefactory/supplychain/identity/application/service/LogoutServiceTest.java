@@ -1,6 +1,9 @@
 package com.codefactory.supplychain.identity.application.service;
 
 import com.codefactory.supplychain.identity.application.port.in.LogoutComando;
+import com.codefactory.supplychain.identity.application.port.out.AccessTokenGeneratorPort;
+import com.codefactory.supplychain.identity.application.port.out.AccessTokenGeneratorPort.AccessTokenLeido;
+import com.codefactory.supplychain.identity.application.port.out.AccessTokenRevocadoRepositoryPort;
 import com.codefactory.supplychain.identity.application.port.out.RefreshTokenRepositoryPort;
 import com.codefactory.supplychain.identity.domain.model.RefreshToken;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,12 +24,37 @@ import static org.mockito.Mockito.when;
 class LogoutServiceTest {
 
     private RefreshTokenRepositoryPort refreshTokenRepositoryPort;
+    private AccessTokenGeneratorPort accessTokenGeneratorPort;
+    private AccessTokenRevocadoRepositoryPort accessTokenRevocadoRepositoryPort;
     private LogoutService servicio;
 
     @BeforeEach
     void setUp() {
         refreshTokenRepositoryPort = mock(RefreshTokenRepositoryPort.class);
-        servicio = new LogoutService(refreshTokenRepositoryPort);
+        accessTokenGeneratorPort = mock(AccessTokenGeneratorPort.class);
+        accessTokenRevocadoRepositoryPort = mock(AccessTokenRevocadoRepositoryPort.class);
+        servicio = new LogoutService(refreshTokenRepositoryPort, accessTokenGeneratorPort,
+                accessTokenRevocadoRepositoryPort);
+    }
+
+    @Test
+    void revocaElAccessTokenPresentadoHastaSuVencimiento() {
+        AccessTokenLeido leido = new AccessTokenLeido(UUID.randomUUID(), Instant.now().plusSeconds(600));
+        when(accessTokenGeneratorPort.leer("access-de-prueba")).thenReturn(Optional.of(leido));
+
+        servicio.logout(new LogoutComando(null, "access-de-prueba"));
+
+        verify(accessTokenRevocadoRepositoryPort).revocar(leido.jti(), leido.expiraEn());
+        verify(refreshTokenRepositoryPort, never()).buscarPorTokenHash(any());
+    }
+
+    @Test
+    void ignoraUnAccessTokenInvalido() {
+        when(accessTokenGeneratorPort.leer(any())).thenReturn(Optional.empty());
+
+        servicio.logout(new LogoutComando(null, "no-es-un-jwt"));
+
+        verify(accessTokenRevocadoRepositoryPort, never()).revocar(any(), any());
     }
 
     @Test
@@ -35,7 +63,7 @@ class LogoutServiceTest {
                 Instant.now(), Instant.now().plusSeconds(3600));
         when(refreshTokenRepositoryPort.buscarPorTokenHash(any())).thenReturn(Optional.of(tokenActivo));
 
-        servicio.logout(new LogoutComando("valor-de-prueba"));
+        servicio.logout(new LogoutComando("valor-de-prueba", null));
 
         ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenRepositoryPort).guardar(captor.capture());
@@ -50,7 +78,7 @@ class LogoutServiceTest {
                 ahora, ahora.plusSeconds(3600)).revocar(ahora);
         when(refreshTokenRepositoryPort.buscarPorTokenHash(any())).thenReturn(Optional.of(tokenYaRevocado));
 
-        servicio.logout(new LogoutComando("valor-de-prueba"));
+        servicio.logout(new LogoutComando("valor-de-prueba", null));
 
         verify(refreshTokenRepositoryPort, never()).guardar(any());
     }
@@ -59,7 +87,7 @@ class LogoutServiceTest {
     void noFallaSiElTokenNoExiste() {
         when(refreshTokenRepositoryPort.buscarPorTokenHash(any())).thenReturn(Optional.empty());
 
-        servicio.logout(new LogoutComando("no-existe"));
+        servicio.logout(new LogoutComando("no-existe", null));
 
         verify(refreshTokenRepositoryPort, never()).guardar(any());
     }
@@ -70,7 +98,7 @@ class LogoutServiceTest {
                 Instant.now(), Instant.now().plusSeconds(3600));
         when(refreshTokenRepositoryPort.buscarPorTokenHash(any())).thenReturn(Optional.of(tokenActivo));
 
-        servicio.logout(new LogoutComando("valor-de-prueba"));
+        servicio.logout(new LogoutComando("valor-de-prueba", null));
 
         verify(refreshTokenRepositoryPort, never()).revocarFamilia(any(), any());
     }

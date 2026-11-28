@@ -15,6 +15,10 @@ public final class JwtClaimTypes {
     public static final String TIPO_ACCESO = "access";
     public static final String TIPO_MFA_CHALLENGE = "mfa_challenge";
 
+    /** "iss" y "aud" de todo token emitido; se exigen al validarlo (un JWT de otro emisor con la misma clave no sirve). */
+    public static final String EMISOR = "supply-chain-mvp";
+    public static final String AUDIENCIA = "supply-chain-mvp-api";
+
     private JwtClaimTypes() {
     }
 }
