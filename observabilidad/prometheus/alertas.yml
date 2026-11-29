@@ -1,0 +1,72 @@
+# Reglas de alerta en formato Prometheus. Las mismas reglas se pueden importar en Grafana Cloud
+# (Alerting → Alert rules → Import). Umbrales para el MVP: ajustarlos con datos reales.
+groups:
+  - name: servicio
+    rules:
+      - alert: ApiSinResponder
+        expr: up{job="supply-chain-mvp"} == 0
+        for: 2m
+        labels: {severidad: critica}
+        annotations:
+          resumen: "Prometheus no puede leer las métricas de la API desde hace 2 minutos"
+
+      - alert: ErroresDelServidor
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: {severidad: alta}
+        annotations:
+          resumen: "Más del 5 % de las respuestas son errores 5xx"
+
+      - alert: LatenciaAlta
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{uri=~"/api/.*"}[5m]))) > 1
+        for: 10m
+        labels: {severidad: media}
+        annotations:
+          resumen: "El p95 de latencia de la API supera 1 s"
+
+      - alert: ConexionesDeBaseAgotadas
+        expr: hikaricp_connections_pending > 0
+        for: 5m
+        labels: {severidad: alta}
+        annotations:
+          resumen: "Hay peticiones esperando una conexión libre del pool de Hikari"
+
+      - alert: MemoriaHeapAlta
+        expr: |
+          sum(jvm_memory_used_bytes{area="heap"}) / sum(jvm_memory_max_bytes{area="heap"}) > 0.9
+        for: 10m
+        labels: {severidad: media}
+        annotations:
+          resumen: "El heap de la JVM está por encima del 90 %"
+
+  - name: seguridad
+    rules:
+      - alert: PosibleFuerzaBruta
+        expr: sum(increase(supplychain_seguridad_login_fallidos_total[5m])) > 20
+        labels: {severidad: alta}
+        annotations:
+          resumen: "Más de 20 inicios de sesión fallidos en 5 minutos"
+
+      - alert: LimiteDeIntentosActivado
+        expr: sum(increase(supplychain_seguridad_login_limitados_total[5m])) > 0
+        labels: {severidad: media}
+        annotations:
+          resumen: "Una IP superó el límite de intentos de inicio de sesión (H-03)"
+
+      - alert: CuentasBloqueadas
+        expr: sum(increase(supplychain_seguridad_cuentas_bloqueadas_total[15m])) > 3
+        labels: {severidad: media}
+        annotations:
+          resumen: "Más de 3 cuentas bloqueadas por intentos fallidos en 15 minutos"
+
+  - name: negocio
+    rules:
+      - alert: QuiebresEnAumento
+        expr: delta(supplychain_quiebres_activos[1h]) > 10
+        labels: {severidad: media}
+        annotations:
+          resumen: "Se abrieron más de 10 quiebres de stock netos en la última hora"
