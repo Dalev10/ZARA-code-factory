@@ -286,14 +286,15 @@ Sin hallazgos.
 
 **H-05 · Registro de eventos de seguridad incompleto** · Media · 🟡 Parcial, 30 días
 
-Desde el commit `be5c3c2` se registra la autenticación. Falta:
+Desde el commit `be5c3c2` se registra la autenticación. Desde F3, cada evento de
+autenticación también suma a un contador (`supplychain_seguridad_*`) que Grafana Cloud lee y
+sobre el que alerta: fuerza bruta, cuentas bloqueadas y límite por IP (ver
+[`../observabilidad.md`](../observabilidad.md)). Falta:
 
 - registrar los cambios de permisos: asignar o quitar roles, scopes y tiendas, y activar o
   desactivar usuarios, con quién lo hizo;
-- generar alertas: hoy los eventos solo quedan en el log de Render, que en el plan gratuito
-  se conserva poco tiempo;
-- enviar los logs a un servicio externo con retención y alertas (por ejemplo, Better Stack o
-  Grafana Cloud).
+- enviar los logs a un servicio externo con retención: las métricas cuentan los eventos, pero
+  el detalle (qué cuenta, desde qué IP) sigue solo en el log de Render.
 
 ---
 
