@@ -74,6 +74,13 @@ class MetricasPrometheusTest {
     }
 
     @Test
+    @DisplayName("solo admite GET: un POST con el token se rechaza")
+    void soloAdmiteGet() throws Exception {
+        mockMvc.perform(post("/actuator/prometheus").header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("el token de métricas no abre la API")
     void elTokenNoSirveEnLaApi() throws Exception {
         mockMvc.perform(get("/api/v1/ventas").header("Authorization", "Bearer " + TOKEN))

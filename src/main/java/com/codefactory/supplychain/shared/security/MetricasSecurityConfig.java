@@ -44,7 +44,7 @@ public class MetricasSecurityConfig {
             throws Exception {
         return http
                 .securityMatcher(RUTA)
-                .csrf(csrf -> csrf.disable())
+                // CSRF queda activo: solo protege métodos que modifican, y aquí solo se admite GET.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
