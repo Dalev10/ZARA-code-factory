@@ -109,8 +109,10 @@ La cuenta y la configuración las hace el equipo; no requieren cambios de códig
 El endpoint existe solo cuando F3 llega a `main`. Por eso el token se guarda antes y entra con
 ese despliegue.
 
-1. Generar en la máquina propia un token distinto del local: `openssl rand -base64 32`.
-   Guardarlo en el gestor de contraseñas del equipo; no se pega en chats ni en el repositorio.
+1. Generar el token en la máquina propia: `openssl rand -base64 32`. Guardarlo en el gestor
+   de contraseñas del equipo; no se pega en chats ni en el repositorio. Si alguien levanta el
+   stack local (`--profile observabilidad`), usa en su `.env` un token distinto: el de
+   producción no sale de Render, Grafana Cloud y el gestor.
 2. Render → servicio *supplychain-api* → **Environment** (panel izquierdo) → **Edit** →
    **Add variable**. *Key*: `METRICS_TOKEN`; *Value*: el token.
 3. Guardar con **Save only**: queda para el próximo despliegue, que hará el job `desplegar`
