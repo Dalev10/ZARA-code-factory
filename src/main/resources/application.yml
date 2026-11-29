@@ -80,6 +80,13 @@ app:
       # Vida corta a propósito: solo alcanza para que el usuario abra su app TOTP
       # y escriba el código, nunca para usarse como una sesión real.
       mfa-challenge-ttl-minutos: ${JWT_MFA_CHALLENGE_TTL_MINUTOS:5}
+    login:
+      # H-03: intentos de /auth/login y /auth/login/mfa por IP y por minuto, sumados. Holgado
+      # porque los vendedores de una tienda suelen compartir IP al empezar el turno.
+      intentos-por-minuto: ${LOGIN_INTENTOS_POR_MINUTO:20}
+      # Cabecera con la IP real del cliente. Render va detrás de Cloudflare, que la pone en
+      # True-Client-IP; vacía = usar la IP de la conexión.
+      cabecera-ip-cliente: ${IP_CLIENTE_CABECERA:True-Client-IP}
     mfa:
       # Clave AES-256 (32 bytes en base64) para cifrar el secreto TOTP en reposo.
       # Igual que el secreto JWT: sin default embebido a propósito.

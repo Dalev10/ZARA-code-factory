@@ -37,6 +37,8 @@ public class JjwtMfaChallengeTokenAdapter implements MfaChallengeTokenPort {
     public String generar(UUID usuarioId) {
         Instant ahora = Instant.now();
         return Jwts.builder()
+                .issuer(JwtClaimTypes.EMISOR)
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
                 .subject(usuarioId.toString())
                 .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_MFA_CHALLENGE)
                 .issuedAt(Date.from(ahora))
@@ -48,7 +50,8 @@ public class JjwtMfaChallengeTokenAdapter implements MfaChallengeTokenPort {
     @Override
     public UUID validar(String challengeToken) {
         try {
-            Claims claims = Jwts.parser().verifyWith(clave).build().parseSignedClaims(challengeToken).getPayload();
+            Claims claims = Jwts.parser().verifyWith(clave)
+                    .requireIssuer(JwtClaimTypes.EMISOR).requireAudience(JwtClaimTypes.AUDIENCIA).build().parseSignedClaims(challengeToken).getPayload();
             if (!JwtClaimTypes.TIPO_MFA_CHALLENGE.equals(claims.get(JwtClaimTypes.CLAIM_TIPO, String.class))) {
                 throw new TokenInvalidoException();
             }
