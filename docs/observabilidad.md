@@ -131,8 +131,8 @@ ese despliegue.
 ### 2. Stack de Grafana Cloud
 
 En grafana.com → *Create free account*. El stack que se crea define la URL
-(`https://<stack>.grafana.net`) y la región; elegir la más cercana a Render (Oregon, EE. UU.
-Oeste, por defecto). Invitar al resto del equipo desde *Administration → Users and access*.
+(`https://<stack>.grafana.net`) y la región; elegir la más cercana a la del servicio en Render
+(*Settings → Region*). Invitar al resto del equipo desde *Administration → Users and access*.
 
 ### 3. Scrape job
 
