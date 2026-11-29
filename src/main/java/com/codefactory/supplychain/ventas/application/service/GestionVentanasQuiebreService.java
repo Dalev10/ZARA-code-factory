@@ -4,6 +4,8 @@ import com.codefactory.supplychain.ventas.application.port.in.GestionarVentanasQ
 import com.codefactory.supplychain.ventas.application.port.out.VentanaQuiebreRepositoryPort;
 import com.codefactory.supplychain.ventas.domain.model.MotivoCierreVentana;
 import com.codefactory.supplychain.ventas.domain.model.VentanaQuiebre;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,9 @@ import java.util.UUID;
 @Transactional
 public class GestionVentanasQuiebreService implements GestionarVentanasQuiebreUseCase {
 
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter quiebresAbiertos = Metrics.counter("supplychain.quiebres.abiertos");
+
     private final VentanaQuiebreRepositoryPort ventanas;
 
     public GestionVentanasQuiebreService(VentanaQuiebreRepositoryPort ventanas) {
@@ -42,7 +47,9 @@ public class GestionVentanasQuiebreService implements GestionarVentanasQuiebreUs
         } else if (cambio.aLaMano() > 0) {
             abierta.ifPresent(v -> cerrar(v, cambio.ocurridoEn(), MotivoCierreVentana.REPOSICION));
         } else if (cambio.aLaManoAnterior() > 0 && abierta.isEmpty()) {
-            ventanas.abrirSiAusente(VentanaQuiebre.abrir(cambio.tiendaId(), cambio.varianteId(), cambio.ocurridoEn()));
+            if (ventanas.abrirSiAusente(VentanaQuiebre.abrir(cambio.tiendaId(), cambio.varianteId(), cambio.ocurridoEn()))) {
+                quiebresAbiertos.increment();
+            }
         }
     }
 

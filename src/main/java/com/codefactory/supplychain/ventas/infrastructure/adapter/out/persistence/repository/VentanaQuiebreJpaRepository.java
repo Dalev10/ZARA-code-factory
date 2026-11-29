@@ -21,6 +21,8 @@ public interface VentanaQuiebreJpaRepository
 
     List<VentanaQuiebreEntity> findByTiendaIdAndFechaFinIsNull(UUID tiendaId);
 
+    long countByFechaFinIsNull();
+
     @Query("select distinct v.varianteId from VentanaQuiebreEntity v where v.tiendaId = :tiendaId")
     List<UUID> findVarianteIdsByTiendaId(@Param("tiendaId") UUID tiendaId);
 

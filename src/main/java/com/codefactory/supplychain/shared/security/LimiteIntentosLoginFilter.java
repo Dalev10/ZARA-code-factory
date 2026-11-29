@@ -1,5 +1,7 @@
 package com.codefactory.supplychain.shared.security;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +46,8 @@ public class LimiteIntentosLoginFilter extends OncePerRequestFilter {
     private final String cabeceraIpCliente;
     private final Clock reloj;
     private final ConcurrentHashMap<String, Ventana> ventanas = new ConcurrentHashMap<>();
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter limitados = Metrics.counter("supplychain.seguridad.login.limitados");
 
     public LimiteIntentosLoginFilter(@Value("${app.security.login.intentos-por-minuto}") int intentosPorMinuto,
                                      @Value("${app.security.login.cabecera-ip-cliente}") String cabeceraIpCliente,
@@ -72,6 +76,7 @@ public class LimiteIntentosLoginFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        limitados.increment();
         if (ventana.intentos() == intentosPorMinuto + 1) {
             LOG.warn("Límite de intentos de inicio de sesión superado: ip={}", ip);
         }

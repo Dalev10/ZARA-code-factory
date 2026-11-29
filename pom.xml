@@ -60,11 +60,16 @@
              Actuator — expone /actuator/health, que los proveedores de
              hosting (Render, etc.) usan como health check para saber si el
              contenedor está listo para recibir tráfico. Público a propósito
-             (ver SecurityConfig); no se exponen otros endpoints de Actuator.
+             (ver SecurityConfig). /actuator/prometheus publica las métricas
+             para Prometheus, protegido por METRICS_TOKEN (MetricasSecurityConfig).
              ============================================================ -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
 
         <!-- ============================================================

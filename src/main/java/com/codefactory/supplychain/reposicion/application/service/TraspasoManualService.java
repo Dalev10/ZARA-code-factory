@@ -9,6 +9,8 @@ import com.codefactory.supplychain.reposicion.domain.exception.ReposicionRecurso
 import com.codefactory.supplychain.reposicion.domain.exception.TiendaNoPermitidaException;
 import com.codefactory.supplychain.reposicion.domain.model.TraspasoInterno;
 import com.codefactory.supplychain.shared.security.UsuarioActual;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,9 @@ import java.util.UUID;
  */
 @Service
 public class TraspasoManualService implements TraspasoManualUseCase {
+
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter traspasos = Metrics.counter("supplychain.traspasos", "tipo", "manual");
 
     private final VarianteConsultaPort variantes;
     private final EjecutarTraspasoPort ejecutarTraspaso;
@@ -48,6 +53,8 @@ public class TraspasoManualService implements TraspasoManualUseCase {
         if (!ejecutarTraspaso.traspasar(tiendaId, varianteId, cantidad, traspaso.getId())) {
             throw new BodegaInsuficienteException(varianteId, cantidad);
         }
-        return traspasoRepository.guardar(traspaso);
+        TraspasoInterno guardado = traspasoRepository.guardar(traspaso);
+        traspasos.increment();
+        return guardado;
     }
 }

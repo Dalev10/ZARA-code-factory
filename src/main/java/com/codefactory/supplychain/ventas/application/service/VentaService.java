@@ -15,6 +15,8 @@ import com.codefactory.supplychain.ventas.domain.exception.TransaccionVentaReuti
 import com.codefactory.supplychain.ventas.domain.exception.VarianteVentaNoEncontradaException;
 import com.codefactory.supplychain.ventas.domain.exception.VentaInvalidaException;
 import com.codefactory.supplychain.ventas.domain.model.Venta;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +40,10 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class VentaService {
+
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter transacciones = Metrics.counter("supplychain.ventas.transacciones");
+    private final Counter unidades = Metrics.counter("supplychain.ventas.unidades");
 
     public static final String SCOPE_FORZAR_SIN_STOCK = "ventas:forzar-sin-stock";
 
@@ -72,7 +78,10 @@ public class VentaService {
                 throw new SinStockException(skuPorVariante.get(venta.varianteId()));
             }
         }
-        return new ResultadoVenta(true, ventaRepository.guardarTodas(ventas));
+        List<Venta> guardadas = ventaRepository.guardarTodas(ventas);
+        transacciones.increment();
+        unidades.increment(ventas.stream().mapToInt(Venta::cantidad).sum());
+        return new ResultadoVenta(true, guardadas);
     }
 
     private void validarPermisos(Comando c) {
