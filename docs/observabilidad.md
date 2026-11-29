@@ -101,26 +101,105 @@ Alertmanager. Las notificaciones se configuran en Grafana Cloud.
 
 ## Producción con Grafana Cloud
 
-La cuenta y la configuración del stack las hace el equipo; estos pasos no requieren cambios de
-código.
+La cuenta y la configuración las hace el equipo; no requieren cambios de código. Plan gratuito:
+10 000 series activas, 14 días de retención, 3 usuarios y hasta 500 reglas de alerta.
 
-1. **Token en Render.** Generar un `METRICS_TOKEN` distinto del local y agregarlo en Render →
-   *supplychain-api* → *Environment*. Redesplegar. Comprobar que
-   `curl -i https://<servicio>.onrender.com/actuator/prometheus` responde 401 y que con
-   `-H "Authorization: Bearer <token>"` responde 200.
-2. **Stack de Grafana Cloud.** Crear una cuenta gratuita en grafana.com y un stack.
-3. **Scrape job.** *Connections → Add new connection → Metrics Endpoint*:
-   - URL: `https://<servicio>.onrender.com/actuator/prometheus`;
-   - autenticación: **Bearer**, pegando solo el token, sin el prefijo `Bearer`;
-   - intervalo: 1 minuto. Render suspende el servicio tras 15 minutos sin tráfico, así que
-     el scrape también lo mantiene despierto: unas 720 de las 750 horas gratuitas del mes.
-   - *Test connection* y guardar.
-4. **Dashboard.** *Dashboards → New → Import*, subir
-   `observabilidad/grafana/dashboards/supply-chain-mvp.json` y elegir el datasource de
-   Prometheus del stack (`grafanacloud-<stack>-prom`).
-5. **Alertas.** *Alerting → Alert rules → New alert rule*, una por cada regla de
-   `alertas.yml`, con la consulta de su `expr`. *Alerting → Contact points*: agregar el correo
-   del equipo. *Notification policies*: enviar `severidad=critica` y `alta` a ese contacto.
+### 1. Token en Render
+
+El endpoint existe solo cuando F3 llega a `main`. Por eso el token se guarda antes y entra con
+ese despliegue.
+
+1. Generar en la máquina propia un token distinto del local: `openssl rand -base64 32`.
+   Guardarlo en el gestor de contraseñas del equipo; no se pega en chats ni en el repositorio.
+2. Render → servicio *supplychain-api* → **Environment** (panel izquierdo) → **Edit** →
+   **Add variable**. *Key*: `METRICS_TOKEN`; *Value*: el token.
+3. Guardar con **Save only**: queda para el próximo despliegue, que hará el job `desplegar`
+   cuando F3 llegue a `main`. Si F3 ya está en producción, usar **Save and deploy**, que
+   redespliega el build actual con la variable nueva. *Restart service* no aplica variables
+   nuevas.
+4. Comprobar, después del despliegue:
+
+   ```bash
+   URL=https://<servicio>.onrender.com/actuator/prometheus
+   curl -s -o /dev/null -w '%{http_code}\n' --max-time 180 "$URL"          # 401
+   read -rs METRICS_TOKEN                                                   # pegar el token; no queda en el historial
+   curl -s --max-time 180 -H "Authorization: Bearer $METRICS_TOKEN" "$URL" | grep -m3 '^supplychain_'
+   ```
+
+   `--max-time 180` cubre el arranque en frío de Render, que puede tardar más de un minuto.
+
+### 2. Stack de Grafana Cloud
+
+En grafana.com → *Create free account*. El stack que se crea define la URL
+(`https://<stack>.grafana.net`) y la región; elegir la más cercana a Render (Oregon, EE. UU.
+Oeste, por defecto). Invitar al resto del equipo desde *Administration → Users and access*.
+
+### 3. Scrape job
+
+En el stack: **Connections** → mosaico **Metrics Endpoint** → configuración del scrape job:
+
+| Campo | Valor |
+|---|---|
+| Nombre | `supply-chain-mvp`, **exactamente**: se convierte en la etiqueta `job`, que usan el dashboard y las alertas |
+| URL | `https://<servicio>.onrender.com/actuator/prometheus` (HTTPS público, sin redirecciones) |
+| Intervalo | 1 minuto (el valor por defecto) |
+| Autenticación | **Bearer**, pegando solo el token, sin el prefijo `Bearer` |
+
+*Test connection*, y si responde bien, guardar: el scrape empieza de inmediato. Un error de
+tiempo de espera puede ser el arranque en frío; repetir la prueba un minuto después. Con
+scrape cada minuto, Render no llega a suspender el servicio (lo hace tras 15 minutos sin
+tráfico): unas 720 de las 750 horas gratuitas del mes.
+
+Para comprobarlo: **Explore** → datasource `grafanacloud-<stack>-prom` →
+`up{job="supply-chain-mvp"}` debe valer 1, y `count({job="supply-chain-mvp"})` da el número
+de series (debe quedar muy por debajo de 10 000).
+
+### 4. Dashboard
+
+**Dashboards** → **New** → **Import dashboard** → subir
+`observabilidad/grafana/dashboards/supply-chain-mvp.json` → elegir carpeta → **Import**. En el
+selector **Datasource** de arriba del dashboard, elegir `grafanacloud-<stack>-prom` y guardar
+el dashboard para que lo recuerde.
+
+### 5. Alertas
+
+Primero el destino. **Alerts & IRM → Alerting → Notification configuration**:
+
+1. Pestaña **Contact points** → **+ New contact point**. Nombre `equipo-supply-chain`,
+   *Integration* **Email**, *Addresses* con los correos del equipo → **Save contact point**.
+   Con **Test** se envía una notificación de prueba.
+2. Pestaña **Notification policies** → en la política por defecto, **+ New child policy**.
+   *Matching labels*: `severidad` `=~` `critica|alta`. *Contact point*:
+   `equipo-supply-chain` → **Save policy**.
+
+Después, una regla por cada fila. **Alerts & IRM → Alert rules → + New alert rule**:
+
+- nombre de la tabla;
+- consulta en modo **Code**, con el datasource `grafanacloud-<stack>-prom`, y la condición
+  del umbral (`IS ABOVE` / `IS BELOW`);
+- carpeta `Supply Chain MVP`;
+- etiqueta `severidad`;
+- grupo de evaluación `supply-chain-mvp` cada 1 minuto, con el *pending period* de la tabla;
+- en *Configure no data and error handling*, **No data** → **Normal**;
+- notificaciones en modo **Advanced** (por política); el resumen va en *Summary*;
+- **Save rule**.
+
+| Regla | Consulta | Condición | Pending | Severidad |
+|---|---|---|---|---|
+| ApiSinResponder | `up{job="supply-chain-mvp"}` | IS BELOW 1 | 5m | critica |
+| ErroresDelServidor | `sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m]))` | IS ABOVE 0.05 | 5m | alta |
+| LatenciaAlta | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=~"/api/.*"}[5m])))` | IS ABOVE 1 | 10m | media |
+| ConexionesDeBaseAgotadas | `max(hikaricp_connections_pending)` | IS ABOVE 0 | 5m | alta |
+| MemoriaHeapAlta | `sum(jvm_memory_used_bytes{area="heap"}) / sum(jvm_memory_max_bytes{area="heap"})` | IS ABOVE 0.9 | 10m | media |
+| PosibleFuerzaBruta | `sum(increase(supplychain_seguridad_login_fallidos_total[5m]))` | IS ABOVE 20 | 0s | alta |
+| LimiteDeIntentosActivado | `sum(increase(supplychain_seguridad_login_limitados_total[5m]))` | IS ABOVE 0 | 0s | media |
+| CuentasBloqueadas | `sum(increase(supplychain_seguridad_cuentas_bloqueadas_total[15m]))` | IS ABOVE 3 | 0s | media |
+| QuiebresEnAumento | `delta(sum(supplychain_quiebres_activos)[1h:])` | IS ABOVE 10 | 0s | media |
+
+Son las mismas reglas de `alertas.yml`, con la comparación pasada a la condición. A
+`ApiSinResponder` se le da 5 minutos y no 2, para que un arranque en frío no la dispare. Las
+de severidad `media` quedan visibles en *Alert rules* pero no envían correo; para recibirlas
+también, agregar `media` a la política.
 
 Si el scrape job no aceptara Bearer, el plan B es autenticación Basic: `MetricasSecurityConfig`
 tendría que aceptar también `Authorization: Basic`.
