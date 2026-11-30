@@ -68,6 +68,11 @@ Con poca CPU, C2 compite con las peticiones mientras compila: la API tarda más 
 responde más lento durante los primeros minutos. Solo cuando termina de compilar gana, por un
 19 %. Para un MVP con poco tráfico y 0,1 CPU, importan más el arranque y los primeros minutos.
 
+En producción, el log de arranque de Render muestra `Picked up JAVA_TOOL_OPTIONS` con las tres
+opciones, y el panel *Heap usado* de Grafana Cloud pasa de un máximo de 124 a 248 MiB desde el
+despliegue, con un uso cerca de 84 MiB (capturas en
+[`evidencias/f4-contenedores/`](evidencias/f4-contenedores/)).
+
 ### Por qué 50 % y no 75 %
 
 Fuera del heap la JVM ocupa unos 135 a 150 MiB (metaspace, code cache, hilos). Con el 75 % el

@@ -92,6 +92,8 @@ Requieren Docker en ejecución: Testcontainers crea y borra un PostgreSQL por cl
 QA y la imagen) cambia poco entre un PR y otro. Una corrida nocturna detecta una regresión al día
 siguiente sin alargar la espera de cada PR. Para correrlo a mano: **Actions → QA → Run
 workflow**. El reporte queda en el resumen de la ejecución, como artefacto `reporte-casos-qa`.
+La primera ejecución (manual, sobre `develop`) pasó con los dos jobs en verde: casos QA en 58 s e
+imagen en 1 min 27 s ([`evidencias/f5-pruebas/`](evidencias/f5-pruebas/)).
 
 La prueba de imagen cubre lo que nada probaba antes de llegar a Render: que el `Dockerfile`
 construya, que la imagen arranque con sus opciones de la JVM ([`contenedores.md`](contenedores.md))
