@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -159,6 +160,36 @@ class CentroDistribucionControllerTest {
                                 {"nombre": "CD Duplicado Http", "ubicacion": "Otra"}
                                 """))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void modificarUnCdDevuelveLosNuevosValoresYConservaSuNodo() throws Exception {
+        String token = loguearComoAdmin("usuario-modifica-cd@ejemplo.com");
+        MvcResult creado = mockMvc.perform(post("/api/v1/centros-distribucion")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombre": "CD Original Http", "ubicacion": "Cali"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = new ObjectMapper().readTree(creado.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(put("/api/v1/centros-distribucion/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombre": "CD Renombrado Http", "ubicacion": "Barranquilla"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("CD Renombrado Http"))
+                .andExpect(jsonPath("$.ubicacion").value("Barranquilla"));
+
+        mockMvc.perform(get("/api/v1/centros-distribucion/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("CD Renombrado Http"))
+                .andExpect(jsonPath("$.nodo.cdId").value(id));
     }
 
     @Test

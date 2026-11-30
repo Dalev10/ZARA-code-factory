@@ -95,6 +95,7 @@ Comportamiento fijado en `EventosReintentosZonaHorariaTest`.
 4. La API queda disponible en `http://localhost:8080`.
 
 Perfiles de compose, límites de memoria y opciones de la JVM en el contenedor: [docs/contenedores.md](docs/contenedores.md).
+Tipos de pruebas, cómo correrlas y qué corre en CI: [docs/pruebas-integracion.md](docs/pruebas-integracion.md).
 
 ## Esquema de base de datos
 

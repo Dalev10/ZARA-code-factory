@@ -149,6 +149,24 @@ class ScopeControllerTest {
     }
 
     @Test
+    void listarYObtenerUnScopeExistente() throws Exception {
+        String token = loguearComoAdmin("admin-consulta-scope@ejemplo.com");
+        Scope scope = scopeRepositoryPort.guardar(Scope.crear("scope:consultado-http", "consultado", true));
+
+        mockMvc.perform(get("/api/v1/scopes")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.codigo == 'scope:consultado-http')]").exists())
+                .andExpect(jsonPath("$[?(@.codigo == 'ventas:registrar')]").exists());
+
+        mockMvc.perform(get("/api/v1/scopes/" + scope.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value("scope:consultado-http"))
+                .andExpect(jsonPath("$.sensible").value(true));
+    }
+
+    @Test
     void obtenerUnScopeInexistenteDevuelve404() throws Exception {
         String token = loguearComoAdmin("admin-obtiene-scope-404@ejemplo.com");
 

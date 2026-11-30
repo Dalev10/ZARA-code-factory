@@ -67,6 +67,13 @@ despliegue en la pestaña **Environments**.
 
 Producción: <https://supplychain-api-dzmc.onrender.com/swagger-ui.html>
 
+### Workflow `QA` (`qa.yml`)
+
+Aparte del pipeline: corre cada noche sobre `develop` y a mano (**Actions → QA → Run workflow**).
+Ejecuta los casos QA (`*IT`) con su reporte HTML y una prueba de humo de la imagen Docker con
+`docker compose`. No es un check requerido ni bloquea despliegues. Detalle en
+[`pruebas-integracion.md`](pruebas-integracion.md).
+
 ## Configuración que se hace una sola vez
 
 Estos pasos se hacen en los paneles de GitHub, Render y SonarCloud, con permisos de

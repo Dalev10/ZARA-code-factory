@@ -143,6 +143,24 @@ class SolicitudNoSatisfechaControllerTest {
                 .andExpect(jsonPath("$.motivoAnulacion").value("Registro duplicado"));
     }
 
+    @Test
+    @DisplayName("""
+            Escenario: quien opera en la tienda consulta una solicitud por su id (HU-44)
+              Dada una solicitud de 2 unidades registrada por el vendedor
+              Cuando el vendedor la consulta por su id
+              Entonces la respuesta es 200 con la tienda, la variante, la cantidad y el estado ACTIVA""")
+    void consultarPorId() throws Exception {
+        String id = id(registrar(vendedor, "clave-" + UUID.randomUUID(), 2).andExpect(status().isCreated()));
+
+        mockMvc.perform(get(RUTA + "/{id}", id).header(HttpHeaders.AUTHORIZATION, vendedor.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.tiendaId").value(tiendaId.toString()))
+                .andExpect(jsonPath("$.varianteId").value(varianteId.toString()))
+                .andExpect(jsonPath("$.cantidad").value(2))
+                .andExpect(jsonPath("$.estado").value("ACTIVA"));
+    }
+
     private ResultActions registrar(UsuarioDePrueba usuario, String clave, int cantidad) throws Exception {
         return mockMvc.perform(post(RUTA).header(HttpHeaders.AUTHORIZATION, usuario.bearer())
                 .contentType(MediaType.APPLICATION_JSON)

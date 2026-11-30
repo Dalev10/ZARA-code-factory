@@ -226,6 +226,22 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void obtenerUnUsuarioExistenteNoExponeDatosDeAutenticacion() throws Exception {
+        String token = loguearComoAdmin("admin-obtiene-usuario@ejemplo.com");
+        Usuario usuario = crearUsuario("obtenido-http@ejemplo.com");
+
+        mockMvc.perform(get("/api/v1/usuarios/" + usuario.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(usuario.getId().toString()))
+                .andExpect(jsonPath("$.email").value("obtenido-http@ejemplo.com"))
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.mfaSecretEncrypted").doesNotExist())
+                .andExpect(jsonPath("$.intentosFallidos").doesNotExist());
+    }
+
+    @Test
     void obtenerUnUsuarioInexistenteDevuelve404() throws Exception {
         String token = loguearComoAdmin("admin-obtiene-usuario-404@ejemplo.com");
 

@@ -140,6 +140,25 @@ class BodegaTiendaControllerTest {
     }
 
     @Test
+    void consultarPorIdDevuelveLaMismaBodegaQuePorTienda() throws Exception {
+        String token = loguearComoAdmin("admin-consulta-bodega-por-id@ejemplo.com");
+        String tiendaId = crearTienda(token, "Tienda Bodega Por Id");
+        MvcResult porTienda = mockMvc.perform(get("/api/v1/bodegas-tienda/tienda/" + tiendaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        String bodegaId = new ObjectMapper().readTree(porTienda.getResponse().getContentAsString())
+                .get("id").asText();
+
+        mockMvc.perform(get("/api/v1/bodegas-tienda/" + bodegaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(bodegaId))
+                .andExpect(jsonPath("$.tiendaId").value(tiendaId))
+                .andExpect(jsonPath("$.tiendaNombre").value("Tienda Bodega Por Id"));
+    }
+
+    @Test
     void elListadoDeBodegasTraeElNombreYLaUbicacionDeSuTienda() throws Exception {
         String token = loguearComoAdmin("admin-lista-bodegas@ejemplo.com");
         String tiendaId = crearTienda(token, "Tienda Listada");

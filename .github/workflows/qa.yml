@@ -1,0 +1,103 @@
+name: QA
+
+# Pruebas que no corren en cada PR porque tardan o dependen de Docker completo:
+#   casos-qa  Casos de prueba del equipo QA (*IT, perfil casos-qa-sprint1) con su reporte HTML.
+#   imagen    Prueba de humo de la imagen: docker compose levanta base y API como en local y se
+#             comprueba lo que Render no prueba antes de desplegar (arranque, health, token de
+#             métricas, opciones de la JVM y límite de memoria).
+# Corre cada noche sobre la rama por defecto (develop) y a mano desde Actions → QA → Run workflow.
+on:
+  schedule:
+    - cron: '0 7 * * *' # 02:00 en Colombia
+  workflow_dispatch:
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  casos-qa:
+    name: Casos QA (Failsafe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar JDK 21 (Temurin)
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # El perfil ignora los fallos para que el reporte HTML se genere siempre; el resultado
+      # se decide en el paso siguiente.
+      - name: Ejecutar los casos QA
+        run: ./mvnw -B -P casos-qa-sprint1 verify
+
+      - name: Publicar el reporte
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reporte-casos-qa
+          path: |
+            target/reports/casos-prueba-sprint1.html
+            target/failsafe-reports/
+          retention-days: 14
+
+      - name: Fallar si algún caso falló
+        run: |
+          resumen=target/failsafe-reports/failsafe-summary.xml
+          fallos=$(sed -n 's:.*<failures>\([0-9]*\)</failures>.*:\1:p' "$resumen")
+          errores=$(sed -n 's:.*<errors>\([0-9]*\)</errors>.*:\1:p' "$resumen")
+          echo "Casos con fallo: ${fallos:-?}, con error: ${errores:-?}"
+          [ "$fallos" = 0 ] && [ "$errores" = 0 ]
+
+  imagen:
+    name: Imagen Docker (prueba de humo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Secretos desechables, generados en el runner: no son los de ningún entorno.
+      - name: Crear .env de prueba
+        run: |
+          {
+            echo POSTGRES_USER=supplychain
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo POSTGRES_DB=supplychain
+            echo "JWT_SECRET=$(openssl rand -base64 48)"
+            echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+            echo "METRICS_TOKEN=$(openssl rand -hex 24)"
+          } > .env
+
+      - name: Construir y levantar base y API
+        run: docker compose up -d --build --wait --wait-timeout 420
+
+      - name: Comprobar el contenedor
+        run: |
+          set -a; . ./.env; set +a
+          url=http://127.0.0.1:8080
+          # Sin grep -q en tuberías: con pipefail, cortar la lectura hace fallar al que escribe.
+          curl -fsS "$url/actuator/health" | grep '"status":"UP"' > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/actuator/prometheus")" = 401
+          curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" "$url/actuator/prometheus" \
+            | grep '^supplychain_quiebres_activos{application="supply-chain-mvp"}' > /dev/null
+          docker compose logs api | grep 'Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50' > /dev/null
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' supplychain_api)" = 536870912
+          test "$(docker exec supplychain_api id -un)" = app
+          echo "Health UP, métricas con token, opciones de la JVM, 512 MB y usuario sin privilegios."
+
+      - name: Logs de la API
+        if: failure()
+        run: docker compose logs api
+
+      - name: Apagar
+        if: always()
+        run: docker compose down -v
