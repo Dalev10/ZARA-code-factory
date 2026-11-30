@@ -1,5 +1,6 @@
-# Reglas de alerta en formato Prometheus. Las mismas reglas se pueden importar en Grafana Cloud
-# (Alerting → Alert rules → Import). Umbrales para el MVP: ajustarlos con datos reales.
+# Reglas de alerta del Prometheus local. En Grafana Cloud se crean a mano con la tabla de
+# docs/observabilidad.md: allí ApiSinResponder usa metrics_endpoint_export_response_success,
+# porque la integración Metrics Endpoint no genera up. Umbrales para el MVP: ajustarlos con datos reales.
 groups:
   - name: servicio
     rules:
