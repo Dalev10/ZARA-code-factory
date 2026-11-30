@@ -180,6 +180,26 @@ class CategoriaControllerTest {
     }
 
     @Test
+    void obtenerUnaCategoriaExistenteDevuelveSusDatos() throws Exception {
+        String token = loguearComoAdmin("usuario-obtiene-categoria@ejemplo.com");
+        MvcResult creada = mockMvc.perform(post("/api/v1/categorias")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombre": "Categoria Consultada"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = new ObjectMapper().readTree(creada.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/categorias/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.nombre").value("Categoria Consultada"));
+    }
+
+    @Test
     void modificarYLuegoEliminarUnaCategoria() throws Exception {
         String token = loguearComoAdmin("usuario-modifica-categoria@ejemplo.com");
         MvcResult creada = mockMvc.perform(post("/api/v1/categorias")

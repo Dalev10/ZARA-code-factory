@@ -236,6 +236,40 @@ class TemplateControllerTest {
     }
 
     @Test
+    void listarObtenerYEliminarUnTemplateSinVariantes() throws Exception {
+        String token = loguearComoAdmin("usuario-ciclo-template@ejemplo.com");
+        String categoriaId = crearCategoria(token, "Categoria Ciclo Template");
+        MvcResult creado = mockMvc.perform(post("/api/v1/templates")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nombre": "Template Ciclo", "categoriaId": "%s"}
+                                """.formatted(categoriaId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = new ObjectMapper().readTree(creado.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/templates").param("size", "100")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == '%s')].nombre".formatted(id)).value("Template Ciclo"));
+
+        mockMvc.perform(get("/api/v1/templates/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Template Ciclo"))
+                .andExpect(jsonPath("$.categoriaId").value(categoriaId));
+
+        mockMvc.perform(delete("/api/v1/templates/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/templates/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void eliminarUnTemplateConVariantesAsociadasDevuelve409() throws Exception {
         String token = loguearComoAdmin("usuario-template-con-variantes@ejemplo.com");
         String categoriaId = crearCategoria(token, "Categoria Template Con Variante");

@@ -146,6 +146,30 @@ class VentaControllerTest {
     }
 
     @Test
+    @DisplayName("Una ventana de quiebre se consulta por su id solo desde una tienda en la que se opera (HU-46)")
+    void laVentanaSeConsultaPorIdSoloDesdeSuTienda() throws Exception {
+        inventario.cargar(almacenId, varianteId, 1, null);
+        vender(vendedor, UUID.randomUUID(), 1, false).andExpect(status().isCreated());
+        String listado = mockMvc.perform(get("/api/v1/ventanas-quiebre").param("tiendaId", tiendaId.toString())
+                        .header(HttpHeaders.AUTHORIZATION, vendedor.bearer()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String ventanaId = JsonPath.read(listado, "$.content[0].id");
+        UsuarioDePrueba ajeno = usuarios.conRol("VENDEDOR", otraTienda());
+
+        mockMvc.perform(get("/api/v1/ventanas-quiebre/{id}", ventanaId)
+                        .header(HttpHeaders.AUTHORIZATION, vendedor.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ventanaId))
+                .andExpect(jsonPath("$.tiendaId").value(tiendaId.toString()))
+                .andExpect(jsonPath("$.varianteId").value(varianteId.toString()))
+                .andExpect(jsonPath("$.estado").value("ABIERTA"));
+        mockMvc.perform(get("/api/v1/ventanas-quiebre/{id}", ventanaId)
+                        .header(HttpHeaders.AUTHORIZATION, ajeno.bearer()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("""
             Escenario: el traspaso cierra la ventana abierta por una venta que agota el Almacén
               Dado un Almacén con 1 unidad, una Bodega con 10 y un umbral de mínimo 3 y objetivo 6

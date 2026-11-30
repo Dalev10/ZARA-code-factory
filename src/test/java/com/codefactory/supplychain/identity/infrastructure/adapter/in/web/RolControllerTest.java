@@ -151,6 +151,24 @@ class RolControllerTest {
     }
 
     @Test
+    void listarYObtenerUnRolExistente() throws Exception {
+        String token = loguearComoAdmin("admin-consulta-rol@ejemplo.com");
+        Rol rol = rolRepositoryPort.guardar(Rol.crear("ROL_CONSULTADO_HTTP", "desc consultada"));
+
+        mockMvc.perform(get("/api/v1/roles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.nombre == 'ROL_CONSULTADO_HTTP')]").exists())
+                .andExpect(jsonPath("$[?(@.nombre == 'ADMIN')]").exists());
+
+        mockMvc.perform(get("/api/v1/roles/" + rol.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("ROL_CONSULTADO_HTTP"))
+                .andExpect(jsonPath("$.descripcion").value("desc consultada"));
+    }
+
+    @Test
     void obtenerUnRolInexistenteDevuelve404() throws Exception {
         String token = loguearComoAdmin("admin-obtiene-404@ejemplo.com");
 

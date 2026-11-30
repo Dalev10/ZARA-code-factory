@@ -28,8 +28,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -202,6 +204,47 @@ class VarianteControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sku").value("SKU-CONSULTA"));
+    }
+
+    @Test
+    void obtenerModificarYEliminarUnaVarianteSinHistorial() throws Exception {
+        String token = loguearComoAdmin("usuario-ciclo-variante@ejemplo.com");
+        String categoriaId = crearCategoria(token, "Categoria Ciclo Variante");
+        String templateId = crearTemplate(token, "Template Ciclo Variante", categoriaId);
+        MvcResult creada = mockMvc.perform(post("/api/v1/variantes")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sku": "SKU-CICLO-1", "talla": "M", "templateId": "%s"}
+                                """.formatted(templateId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = new ObjectMapper().readTree(creada.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/api/v1/variantes/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sku").value("SKU-CICLO-1"))
+                .andExpect(jsonPath("$.talla").value("M"));
+
+        mockMvc.perform(put("/api/v1/variantes/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sku": "SKU-CICLO-2", "talla": "L", "color": "Negro", "templateId": "%s"}
+                                """.formatted(templateId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sku").value("SKU-CICLO-2"))
+                .andExpect(jsonPath("$.talla").value("L"))
+                .andExpect(jsonPath("$.color").value("Negro"));
+
+        mockMvc.perform(delete("/api/v1/variantes/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/v1/variantes/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound());
     }
 
     @Test
