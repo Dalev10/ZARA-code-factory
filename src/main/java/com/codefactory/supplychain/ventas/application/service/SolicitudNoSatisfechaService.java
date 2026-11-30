@@ -14,6 +14,8 @@ import com.codefactory.supplychain.ventas.domain.exception.VarianteNoEncontradaE
 import com.codefactory.supplychain.ventas.domain.model.EstadoSolicitud;
 import com.codefactory.supplychain.ventas.domain.model.SolicitudNoSatisfecha;
 import com.codefactory.supplychain.shared.security.UsuarioActual;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,9 @@ import java.util.UUID;
 @Service
 @Transactional(readOnly = true)
 public class SolicitudNoSatisfechaService implements SolicitudNoSatisfechaUseCase {
+
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter demandaNoSatisfecha = Metrics.counter("supplychain.demanda.no_satisfecha");
 
     private final SolicitudNoSatisfechaRepositoryPort repositorio;
     private final VarianteCatalogoPort catalogo;
@@ -74,6 +79,7 @@ public class SolicitudNoSatisfechaService implements SolicitudNoSatisfechaUseCas
         SolicitudNoSatisfecha nueva = SolicitudNoSatisfecha.registrar(comando.tiendaId(), comando.varianteId(),
                 cantidad, stockSistema, Instant.now(reloj), usuario.id(), comando.claveIdempotencia());
         if (repositorio.insertarSiAusente(nueva)) {
+            demandaNoSatisfecha.increment();
             return new ResultadoRegistro(nueva, true);
         }
         // Otra petición con la misma clave ganó la carrera: se trata como repetición.
