@@ -26,6 +26,8 @@ services:
     build: .
     container_name: supplychain_api
     restart: on-failure
+    # El mismo límite que Render gratuito: un problema de memoria aparece aquí antes que en producción.
+    mem_limit: 512m
     # Dentro de la red escucha siempre en 8080 (destino fijo para Prometheus); API_PORT es el del host.
     ports:
       - "${API_PORT:-8080}:8080"
