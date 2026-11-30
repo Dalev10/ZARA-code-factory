@@ -94,6 +94,8 @@ Comportamiento fijado en `EventosReintentosZonaHorariaTest`.
    ```
 4. La API queda disponible en `http://localhost:8080`.
 
+Perfiles de compose, límites de memoria y opciones de la JVM en el contenedor: [docs/contenedores.md](docs/contenedores.md).
+
 ## Esquema de base de datos
 
 El esquema se gestiona con **Flyway**, no con `ddl-auto` de Hibernate.
