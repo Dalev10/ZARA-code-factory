@@ -34,6 +34,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,6 +55,9 @@ public class AuthController {
 
     private static final String COOKIE_REFRESH_TOKEN = "refresh_token";
     private static final String COOKIE_PATH = "/api/v1/auth";
+    private static final String PREFIJO_BEARER = "Bearer ";
+    private static final String DESCRIPCION_429 = "Demasiados intentos desde la misma IP en el último minuto "
+            + "(20 por defecto, sumando /login y /login/mfa)";
 
     private static final String EJEMPLO_LOGIN_COMPLETO = """
             {"mfaRequerido": false, "mfaChallengeToken": null, "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
@@ -86,6 +90,8 @@ public class AuthController {
                     @ExampleObject(name = "Requiere MFA", value = EJEMPLO_LOGIN_MFA)}))
     @ApiResponse(responseCode = "401", description = "Credenciales inválidas, usuario no activo o cuenta "
             + "bloqueada temporalmente. El mensaje es el mismo en los tres casos para no revelar cuál aplica")
+    @ApiResponse(responseCode = "429", description = DESCRIPCION_429,
+            headers = @Header(name = "Retry-After", description = "Segundos hasta que se puede reintentar"))
     public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
         LoginResultado resultado = loginUseCase.login(new LoginComando(request.email(), request.password()));
         return construirRespuesta(resultado, response);
@@ -109,6 +115,8 @@ public class AuthController {
     @ApiResponse(responseCode = "400", description = "Código TOTP o de respaldo incorrecto, o cuerpo inválido")
     @ApiResponse(responseCode = "401", description = "Token de desafío inválido o vencido, usuario no "
             + "activo o cuenta bloqueada temporalmente")
+    @ApiResponse(responseCode = "429", description = DESCRIPCION_429,
+            headers = @Header(name = "Retry-After", description = "Segundos hasta que se puede reintentar"))
     public LoginResponse completarLoginMfa(@Valid @RequestBody CompletarLoginMfaRequest request,
                                             HttpServletResponse response) {
         LoginResultado.Completado resultado = completarLoginMfaUseCase.completar(
@@ -155,15 +163,21 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "Cerrar sesión",
-            description = "Revoca el refresh token de la cookie y la borra. Siempre responde 204, haya o no "
-                    + "sesión, para no revelar su estado. El access token sigue válido hasta que vence. HU-06.")
+            description = "Revoca el refresh token de la cookie y la borra. Si la petición trae el access token "
+                    + "en Authorization, también lo revoca: deja de aceptarse de inmediato. Siempre responde "
+                    + "204, haya o no sesión, para no revelar su estado. HU-06.")
     @ApiResponse(responseCode = "204", description = "Sesión cerrada",
             headers = @Header(name = "Set-Cookie", description = "refresh_token vacío con Max-Age=0"))
     public void logout(@Parameter(description = "Refresh token a revocar; opcional")
                         @CookieValue(name = COOKIE_REFRESH_TOKEN, required = false) String refreshTokenCookie,
+                        @Parameter(hidden = true)
+                        @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
                         HttpServletResponse response) {
-        if (refreshTokenCookie != null && !refreshTokenCookie.isBlank()) {
-            logoutUseCase.logout(new LogoutComando(refreshTokenCookie));
+        String refreshToken = refreshTokenCookie == null || refreshTokenCookie.isBlank() ? null : refreshTokenCookie;
+        String accessToken = authorization != null && authorization.startsWith(PREFIJO_BEARER)
+                ? authorization.substring(PREFIJO_BEARER.length()) : null;
+        if (refreshToken != null || accessToken != null) {
+            logoutUseCase.logout(new LogoutComando(refreshToken, accessToken));
         }
 
         response.addHeader(HttpHeaders.SET_COOKIE, construirCookieDeBorrado().toString());

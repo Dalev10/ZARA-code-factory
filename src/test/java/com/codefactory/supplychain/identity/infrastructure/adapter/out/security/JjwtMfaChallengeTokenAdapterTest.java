@@ -56,9 +56,27 @@ class JjwtMfaChallengeTokenAdapterTest {
     }
 
     @Test
+    void rechazaUnDesafioSinElEmisorDelSistema() {
+        SecretKey clave = Keys.hmacShaKeyFor(SECRETO.getBytes(StandardCharsets.UTF_8));
+        String sinEmisor = Jwts.builder()
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
+                .subject(UUID.randomUUID().toString())
+                .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_MFA_CHALLENGE)
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(Instant.now().plusSeconds(300)))
+                .signWith(clave)
+                .compact();
+
+        assertThatThrownBy(() -> adapter.validar(sinEmisor))
+                .isInstanceOf(TokenInvalidoException.class);
+    }
+
+    @Test
     void rechazaUnAccessTokenNormalPorqueNoTieneElTipoMfaChallenge() {
         SecretKey clave = Keys.hmacShaKeyFor(SECRETO.getBytes(StandardCharsets.UTF_8));
         String accessToken = Jwts.builder()
+                .issuer(JwtClaimTypes.EMISOR)
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
                 .subject(UUID.randomUUID().toString())
                 .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_ACCESO)
                 .issuedAt(Date.from(Instant.now()))

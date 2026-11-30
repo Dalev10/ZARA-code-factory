@@ -26,24 +26,71 @@ services:
     build: .
     container_name: supplychain_api
     restart: on-failure
+    # Dentro de la red escucha siempre en 8080 (destino fijo para Prometheus); API_PORT es el del host.
     ports:
-      - "${API_PORT:-8080}:${API_PORT:-8080}"
+      - "${API_PORT:-8080}:8080"
     environment:
-      - SERVER_PORT=${API_PORT:-8080}
       - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${POSTGRES_DB}
       - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER}
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD}
       - SPRING_JPA_HIBERNATE_DDL_AUTO=${SPRING_JPA_HIBERNATE_DDL_AUTO:-validate}
       - JWT_SECRET=${JWT_SECRET}
       - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY}
+      - METRICS_TOKEN=${METRICS_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy
     networks:
       - supplychain_network
 
+  # --- Observabilidad (opcional): docker compose --profile observabilidad up
+  # Solo escuchan en 127.0.0.1: no quedan expuestos a la red local.
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    container_name: supplychain_prometheus
+    profiles: [observabilidad]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observabilidad/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    secrets:
+      - metrics_token
+    depends_on:
+      - api
+    networks:
+      - supplychain_network
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    container_name: supplychain_grafana
+    profiles: [observabilidad]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Sin GRAFANA_ADMIN_PASSWORD queda admin/admin y Grafana exige cambiarla al primer ingreso.
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/supply-chain-mvp.json
+    volumes:
+      - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observabilidad/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - supplychain_network
+
+secrets:
+  metrics_token:
+    environment: METRICS_TOKEN
+
 volumes:
   pg_data:
+  prometheus_data:
+  grafana_data:
 
 networks:
   supplychain_network:

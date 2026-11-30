@@ -14,16 +14,16 @@ las diez categorías de la edición 2025.
 
 | Categoría | Controles | Hallazgos | Estado |
 |---|---|---|---|
-| A01 Broken Access Control | Scope por operación, alcance por tienda, 404 fuera de alcance | H-02, H-04 | 🟢 H-02 corregido · 🟡 H-04 pendiente |
+| A01 Broken Access Control | Scope por operación, alcance por tienda, 404 fuera de alcance | H-02, H-04 | 🟢 Corregidos |
 | A02 Security Misconfiguration | Actuator mínimo, CORS por lista, sesión sin estado, contenedor sin root | H-07 | ⚪ Riesgo aceptado |
 | A03 Software Supply Chain Failures | Dependabot, CodeQL, SonarCloud, Actions por SHA | H-06 | 🟢 Corregido |
 | A04 Cryptographic Failures | BCrypt, AES-GCM, JWT con clave validada, tokens con hash | H-11 | ⚪ Falso positivo |
 | A05 Injection | JPA parametrizado, Bean Validation, entradas acotadas | H-12 | ⚪ Informativo |
 | A06 Insecure Design | Bloqueo progresivo, idempotencia, guardas de negocio | H-08 | 🟡 Pendiente |
-| A07 Authentication Failures | Política de contraseña, MFA, rotación de refresh, respuesta uniforme | H-01, H-03, H-10 | 🟢 H-01 corregido · 🟡 H-03 pendiente · ⚪ H-10 aceptado |
+| A07 Authentication Failures | Política de contraseña, MFA, rotación de refresh, respuesta uniforme | H-01, H-03, H-10 | 🟢 H-01 y H-03 corregidos · ⚪ H-10 aceptado |
 | A08 Software or Data Integrity Failures | Checksums de Flyway, despliegue solo desde el pipeline | — | 🟢 Sin hallazgos |
 | A09 Security Logging and Alerting Failures | Logger `seguridad` para autenticación | H-05 | 🟡 Parcial |
-| A10 Mishandling of Exceptional Conditions | Manejador global con cuerpo uniforme | H-09, H-13 | 🟡 Pendiente |
+| A10 Mishandling of Exceptional Conditions | Manejador global con cuerpo uniforme, también para lo no previsto | H-09, H-13 | 🟢 Corregido |
 
 **Severidad y plazo de corrección**
 
@@ -66,20 +66,21 @@ tiendas ajenas.
 solo recorre las tiendas del usuario. Pruebas: `EvaluacionMasivaServiceTest` y
 `EvaluacionMasivaControllerTest.evaluarUnaTiendaAjenaEsProhibido`.
 
-**H-04 · CSRF desactivado con la cookie de refresh en `SameSite=None`** · Baja · 🟡 90 días
+**H-04 · CSRF desactivado con la cookie de refresh en `SameSite=None`** · Baja · 🟢 Corregido
 
 CSRF está desactivado (`SecurityConfig.java:56`). Es correcto para las operaciones con JWT
 en la cabecera `Authorization`, que un sitio ajeno no puede adjuntar. Sin embargo,
 `/auth/refresh` y `/auth/logout` usan la cookie `refresh_token`, que va con
-`SameSite=None` porque el frontend está en otro dominio (Vercel). Un sitio ajeno puede
-forzar desde el navegador de la víctima:
+`SameSite=None` porque el frontend está en otro dominio (Vercel). La preocupación era que un
+sitio ajeno forzara desde el navegador de la víctima un **logout** o un **refresh** (rotación
+de la cookie).
 
-- un **logout**: se cierra su sesión, sin pérdida de datos;
-- un **refresh**: se rota su cookie, pero CORS impide leer el nuevo access token.
-
-*Remediación propuesta*: exigir en esos dos endpoints una cabecera propia (por ejemplo,
-`X-Requested-With`), que un formulario de otro sitio no puede enviar y que CORS solo permite
-a los orígenes autorizados. Requiere un cambio coordinado con el frontend.
+*Corrección*: verificado que ya estaba mitigado. El navegador envía la cabecera `Origin` en
+todo POST entre sitios y una página no puede falsificarla; el filtro CORS de Spring Security
+rechaza con 403 la petición de un origen que no está en `CORS_ALLOWED_ORIGINS` antes de que
+llegue al controlador, así que ni rota la cookie ni cierra la sesión. Se descartó exigir una
+cabecera propia porque obligaba a cambiar el frontend sin agregar protección. Prueba:
+`AuthControllerTest.refreshYLogoutDesdeUnOrigenNoAutorizadoNoTocanLaSesion`.
 
 ---
 
@@ -108,8 +109,8 @@ entregable pide compartir la documentación desplegada, y además:
 - toda operación sigue exigiendo JWT y scope;
 - la API no depende de que sus rutas sean secretas.
 
-Revisión: al cerrar el curso, restringirlo con `springdoc.api-docs.enabled=false` en el
-perfil de producción.
+Revisión: al cerrar el curso, apagarlo con la variable `SWAGGER_ENABLED=false` en Render;
+la bandera ya existe y no requiere desplegar código.
 
 ---
 
@@ -146,7 +147,7 @@ fijada por SHA con su versión en un comentario.
 | Contraseñas | BCrypt | `BCryptPasswordHasherAdapter` |
 | Secreto TOTP | AES-256-GCM con IV aleatorio, clave `MFA_ENCRYPTION_KEY` | `AesSecretEncryptorAdapter` |
 | Códigos de respaldo y refresh tokens | Solo se guarda su hash SHA-256; el valor es aleatorio (`SecureRandom`) | `HashingSupport` |
-| Access token | JWT HS256. `Keys.hmacShaKeyFor` rechaza una clave de menos de 256 bits al arrancar | `JjwtAccessTokenAdapter.java:29` |
+| Access token | JWT HS256. `Keys.hmacShaKeyFor` rechaza una clave de menos de 256 bits al arrancar. Se exigen `iss`, `aud`, `typ` y `jti`; no lleva datos personales | `JjwtAccessTokenAdapter`, `JwtAuthenticationFilter` |
 | Cookie de refresh | `HttpOnly`, `Secure`, `path=/api/v1/auth` | `AuthController` |
 | Tránsito | HTTPS terminado por Render; JDBC hacia Supabase con TLS (`sslmode=require`) | `SPRING_DATASOURCE_URL` en Render |
 
@@ -198,7 +199,9 @@ devuelve todos los traspasos de la tienda. Crecen con cada reposición automáti
 la respuesta y la memoria crecen sin límite. Los otros siete listados sin paginar (usuarios,
 roles, scopes y sus asignaciones, y prioridad de CD) son listas acotadas por naturaleza.
 
-*Remediación*: paginar con `Pageable`, como el resto de los listados.
+*Remediación*: paginar con `Pageable`, como el resto de los listados. Cambia el contrato
+(la respuesta pasa de una lista a una página), así que se aplaza hasta coordinarlo con el
+frontend.
 
 ---
 
@@ -217,6 +220,8 @@ roles, scopes y sus asignaciones, y prioridad de CD) son listas acotadas por nat
   toda su familia (`RefrescarTokenService.java:56`).
 - Desactivar un usuario revoca sus refresh tokens, y sus access tokens dejan de aceptarse en
   la siguiente petición.
+- El logout revoca también el access token por su `jti`, si la petición lo trae: deja de
+  aceptarse de inmediato y no 15 minutos después (`LogoutService`).
 
 **H-01 · La contraseña inicial del administrador semilla era válida en producción** · Crítica · 🟢 Corregido
 
@@ -227,16 +232,20 @@ conocida por el equipo, y esa contraseña permitía iniciar sesión en producci�
 generado localmente, y se revocaron los refresh tokens del administrador. V4 no se modificó:
 cambiar una migración aplicada rompe el checksum de Flyway. Verificado en producción.
 
-**H-03 · Sin límite de intentos por IP en los endpoints públicos** · Media · 🟡 30 días
+**H-03 · Sin límite de intentos por IP en los endpoints públicos** · Media · 🟢 Corregido
 
-El bloqueo progresivo es por cuenta. No hay límite por dirección IP, y eso permite dos
+El bloqueo progresivo es por cuenta. No había límite por dirección IP, y eso permitía dos
 abusos:
 
 - probar una contraseña común contra muchas cuentas sin activar ningún bloqueo;
 - bloquear a propósito la cuenta de otra persona.
 
-*Remediación propuesta*: limitar `/auth/login` y `/auth/login/mfa` por IP (por ejemplo, con
-Bucket4j). En Render, la IP real llega en `X-Forwarded-For`.
+*Corrección*: `LimiteIntentosLoginFilter` admite 20 intentos por IP y por minuto, sumando
+`/auth/login` y `/auth/login/mfa` (`LOGIN_INTENTOS_POR_MINUTO`). Al superarlo responde 429
+con `Retry-After` y lo registra en el logger `seguridad`. La IP se toma de `True-Client-IP`,
+que pone Cloudflare delante de Render; `X-Forwarded-For` no sirve porque Render conserva el
+valor que envía el cliente. El contador vive en memoria, válido con una sola instancia.
+Prueba: `LimiteIntentosLoginFilterTest`.
 
 **H-10 · La verificación contra filtraciones es fail-open** · Baja · ⚪ Aceptado
 
@@ -277,14 +286,15 @@ Sin hallazgos.
 
 **H-05 · Registro de eventos de seguridad incompleto** · Media · 🟡 Parcial, 30 días
 
-Desde el commit `be5c3c2` se registra la autenticación. Falta:
+Desde el commit `be5c3c2` se registra la autenticación. Desde F3, cada evento de
+autenticación también suma a un contador (`supplychain_seguridad_*`) que Grafana Cloud lee y
+sobre el que alerta: fuerza bruta, cuentas bloqueadas y límite por IP (ver
+[`../observabilidad.md`](../observabilidad.md)). Falta:
 
 - registrar los cambios de permisos: asignar o quitar roles, scopes y tiendas, y activar o
   desactivar usuarios, con quién lo hizo;
-- generar alertas: hoy los eventos solo quedan en el log de Render, que en el plan gratuito
-  se conserva poco tiempo;
-- enviar los logs a un servicio externo con retención y alertas (por ejemplo, Better Stack o
-  Grafana Cloud).
+- enviar los logs a un servicio externo con retención: las métricas cuentan los eventos, pero
+  el detalle (qué cuenta, desde qué IP) sigue solo en el log de Render.
 
 ---
 
@@ -297,19 +307,23 @@ Desde el commit `be5c3c2` se registra la autenticación. Falta:
 - Las violaciones de restricciones de la base responden 409, sin filtrar el SQL.
 - En la evaluación masiva, la falla de una variante se registra y no detiene al resto.
 
-**H-09 · Los errores no previstos no usan el cuerpo de error de la API** · Baja · 🟡 90 días
+**H-09 · Los errores no previstos no usaban el cuerpo de error de la API** · Baja · 🟢 Corregido
 
 Una excepción sin manejador cae en la respuesta por defecto de Spring Boot: 500 con
 `timestamp`, `status`, `error` y `path`. No filtra la traza, pero no sigue el contrato
 `ErrorResponse`, y el error no queda registrado con el contexto de la petición.
 
-*Remediación*: un `@ExceptionHandler(Exception.class)` que registre el error y responda 500
-con un `ErrorResponse` genérico.
+*Corrección*: `GlobalExceptionHandler.handleNoPrevisto` registra el error con su traza y
+responde 500 con un `ErrorResponse` genérico. Las excepciones propias de Spring MVC
+(ruta inexistente, método no permitido, parámetro con formato inválido) conservan su estado
+y también usan `ErrorResponse`. Pruebas: `GlobalExceptionHandlerTest` y `DespachoDeErrorTest`.
 
-**H-13 · SonarCloud S2259: posible `NullPointerException` en `VarianteWebMapper`** · Baja · 🟡 90 días
+**H-13 · SonarCloud S2259: posible `NullPointerException` en `VarianteWebMapper`** · Baja · 🟢 Corregido
 
-`VarianteWebMapper.java:17` desreferencia la variante sin comprobar `null`. Hoy siempre
-llega una variante válida, pero conviene validarla o anotar el contrato.
+SonarCloud señalaba que la variante podía llegar `null` al mapper web. El origen era
+`VariantePersistenceMapper`, que convertía `null` en `null`; ningún llamador le pasa `null`
+(`Optional.map` y `save` de JPA nunca lo hacen), así que se eliminó esa rama y el camino
+desaparece.
 
 ---
 
@@ -319,19 +333,19 @@ llega una variante válida, pero conviene validarla o anotar el contrato.
 |---|---|---|---|---|---|
 | H-01 | Contraseña inicial del admin semilla válida en producción | A07 | Crítica | 🟢 Corregido | — |
 | H-02 | Evaluación de reposición sin control de tienda | A01 | Alta | 🟢 Corregido | — |
-| H-03 | Sin límite de intentos por IP | A07 | Media | 🟡 Pendiente | 30 días |
+| H-03 | Sin límite de intentos por IP | A07 | Media | 🟢 Corregido | — |
 | H-05 | Registro de eventos de seguridad incompleto | A09 | Media | 🟡 Parcial | 30 días |
-| H-04 | CSRF en refresh y logout por cookie `SameSite=None` | A01 | Baja | 🟡 Pendiente | 90 días |
+| H-04 | CSRF en refresh y logout por cookie `SameSite=None` | A01 | Baja | 🟢 Corregido | — |
 | H-08 | Traspasos de una tienda sin paginación | A06 | Baja | 🟡 Pendiente | 90 días |
-| H-09 | Errores 500 fuera del contrato `ErrorResponse` | A10 | Baja | 🟡 Pendiente | 90 días |
-| H-13 | Posible NPE en `VarianteWebMapper` (Sonar S2259) | A10 | Baja | 🟡 Pendiente | 90 días |
+| H-09 | Errores 500 fuera del contrato `ErrorResponse` | A10 | Baja | 🟢 Corregido | — |
+| H-13 | Posible NPE en `VarianteWebMapper` (Sonar S2259) | A10 | Baja | 🟢 Corregido | — |
 | H-06 | jjwt desactualizado y Actions por tag | A03 | Baja | 🟢 Corregido | — |
 | H-10 | Verificación contra filtraciones fail-open | A07 | Baja | ⚪ Aceptado | — |
 | H-07 | Swagger público en producción | A02 | Informativa | ⚪ Riesgo aceptado | — |
 | H-11 | SHA-1 en Have I Been Pwned (Sonar S4790) | A04 | Informativa | ⚪ Falso positivo | — |
 | H-12 | Expresión regular del email (Sonar S8786) | A05 | Informativa | ⚪ Sin acción | — |
 
-De 13 hallazgos, 3 están corregidos (entre ellos el único crítico y el único alto), 1 está
-corregido en parte y 5 tienen remediación propuesta con plazo. Los otros 4 son decisiones
+De 13 hallazgos, 7 están corregidos (entre ellos el único crítico y el único alto), 1 está
+corregido en parte y 1 tiene remediación propuesta con plazo (H-08). Los otros 4 son decisiones
 documentadas: un riesgo aceptado, un falso positivo, uno informativo sin acción y un
 comportamiento aceptado (H-10).

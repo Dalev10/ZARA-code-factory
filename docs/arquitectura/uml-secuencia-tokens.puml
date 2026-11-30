@@ -1,0 +1,71 @@
+@startuml uml-secuencia-tokens
+' Ciclo de vida de los tokens de supply-chain-mvp: login (con y sin MFA), uso, renovación y cierre.
+
+title Supply Chain MVP · Ciclo de vida de los tokens
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam ParticipantBorderColor #4A6FA5
+skinparam ParticipantBackgroundColor #F7F9FC
+skinparam DatabaseBorderColor #3C7A3C
+skinparam DatabaseBackgroundColor #EAF4EA
+
+actor "Usuario" as usuario
+participant "Frontend\n(navegador)" as front
+participant "Filtros\nCORS · límite por IP · JWT" as filtros
+participant "AuthController" as auth
+participant "Servicios de identity" as identity
+database "PostgreSQL" as db
+
+== Inicio de sesión ==
+usuario -> front : email y contraseña
+front -> filtros : POST /auth/login
+filtros -> filtros : ≤ 20 intentos por IP y minuto\n(si no: 429 + Retry-After)
+filtros -> auth
+auth -> identity : validar credenciales\n(bloqueo progresivo por cuenta)
+alt cuenta sin MFA
+  identity -> db : guardar hash del refresh (familia nueva)
+  identity --> auth : access JWT + refresh opaco
+  auth --> front : 200 {accessToken}\nSet-Cookie refresh_token (HttpOnly, Secure, SameSite=None)
+else cuenta con MFA
+  identity --> auth : token de desafío (typ=mfa_challenge, 5 min)
+  auth --> front : 200 {mfaRequerido, mfaChallengeToken}
+  usuario -> front : código TOTP o de respaldo
+  front -> filtros : POST /auth/login/mfa
+  filtros -> auth
+  auth -> identity : validar desafío y código
+  identity -> db : guardar hash del refresh
+  auth --> front : 200 {accessToken} + Set-Cookie refresh_token
+end
+
+== Uso de la API ==
+front -> filtros : GET /api/v1/... \nAuthorization: Bearer <access>
+filtros -> filtros : firma HS256, exp, iss, aud, typ=access
+filtros -> db : ¿jti revocado?
+filtros -> db : usuario ACTIVO y sus scopes (cada petición)
+alt token válido
+  filtros -> auth : petición autenticada (@PreAuthorize por scope)
+else inválido, vencido o revocado
+  filtros --> front : 401
+end
+
+== Renovación (access vencido) ==
+front -> filtros : POST /auth/refresh + cookie
+filtros -> filtros : CORS: Origin debe estar autorizado\n(si no: 403, la cookie no se toca)
+filtros -> auth
+auth -> identity : rotar refresh
+identity -> db : revocar el usado, guardar uno nuevo\n(si ya estaba usado: revocar toda la familia)
+auth --> front : 200 {accessToken} + Set-Cookie nuevo refresh_token
+
+== Cierre de sesión ==
+front -> filtros : POST /auth/logout + cookie\nAuthorization: Bearer <access>
+filtros -> auth
+auth -> identity : revocar
+identity -> db : revocar el refresh
+identity -> db : guardar jti del access hasta su exp\n(y borrar los ya vencidos)
+auth --> front : 204 + cookie borrada
+
+@enduml

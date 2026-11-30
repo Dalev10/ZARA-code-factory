@@ -8,13 +8,22 @@ management:
   endpoints:
     web:
       exposure:
-        # Solo "health": no se expone ningún otro endpoint de Actuator
-        # (env, beans, etc.) — este es público (ver SecurityConfig) porque
-        # los health checks del proveedor de hosting no llevan JWT.
-        include: health
+        # "health" es público (ver SecurityConfig) porque los health checks del proveedor de
+        # hosting no llevan JWT. "prometheus" exige METRICS_TOKEN (MetricasSecurityConfig).
+        # Ningún otro endpoint de Actuator (env, beans, etc.) se expone.
+        include: health, prometheus
   endpoint:
     health:
       show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Buckets fijos de latencia HTTP para p95 en Grafana (histogram_quantile). No se usa
+      # percentiles-histogram: genera ~70 buckets por operación y estado, miles de series
+      # para 113 operaciones, cerca del límite gratuito de Grafana Cloud.
+      slo:
+        http.server.requests: 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s
 
 spring:
   application:
@@ -69,6 +78,11 @@ app:
   cors:
     # Lista separada por comas. No usar "*" porque refresh/logout usan cookies.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8443}
+  metrics:
+    # Token estático que Prometheus envía como "Authorization: Bearer" para leer
+    # /actuator/prometheus. Sin valor, el endpoint queda cerrado (401). Generarlo con
+    #   openssl rand -base64 32
+    token: ${METRICS_TOKEN:}
   security:
     jwt:
       # Sin valor por defecto a propósito: un secreto de firma JWT nunca debe
@@ -80,6 +94,13 @@ app:
       # Vida corta a propósito: solo alcanza para que el usuario abra su app TOTP
       # y escriba el código, nunca para usarse como una sesión real.
       mfa-challenge-ttl-minutos: ${JWT_MFA_CHALLENGE_TTL_MINUTOS:5}
+    login:
+      # H-03: intentos de /auth/login y /auth/login/mfa por IP y por minuto, sumados. Holgado
+      # porque los vendedores de una tienda suelen compartir IP al empezar el turno.
+      intentos-por-minuto: ${LOGIN_INTENTOS_POR_MINUTO:20}
+      # Cabecera con la IP real del cliente. Render va detrás de Cloudflare, que la pone en
+      # True-Client-IP; vacía = usar la IP de la conexión.
+      cabecera-ip-cliente: ${IP_CLIENTE_CABECERA:True-Client-IP}
     mfa:
       # Clave AES-256 (32 bytes en base64) para cifrar el secreto TOTP en reposo.
       # Igual que el secreto JWT: sin default embebido a propósito.
@@ -87,5 +108,9 @@ app:
 springdoc:
   # Sin esto springdoc publica las respuestas como */*; la API solo responde JSON.
   default-produces-media-type: application/json
+  # Público en producción como riesgo aceptado (H-07); SWAGGER_ENABLED=false lo apaga sin desplegar código.
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     tags-sorter: alpha

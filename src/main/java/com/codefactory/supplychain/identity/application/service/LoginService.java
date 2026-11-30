@@ -24,6 +24,10 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class LoginService implements LoginUseCase {
 
+    {
+        RegistroSeguridad.registrarContadores();
+    }
+
     /**
      * Hash "señuelo" (de una contraseña aleatoria descartada, jamás usada por ningún
      * usuario real) que se compara igual quese usa cuando el email no existe, para que

@@ -7,6 +7,8 @@ import com.codefactory.supplychain.reposicion.application.port.out.ResolverUmbra
 import com.codefactory.supplychain.reposicion.application.port.out.ResolverUmbralPort.UmbralAplicable;
 import com.codefactory.supplychain.reposicion.application.port.out.TraspasoInternoRepository;
 import com.codefactory.supplychain.reposicion.domain.model.TraspasoInterno;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,9 @@ import java.util.UUID;
  */
 @Service
 public class TraspasoAutomaticoService implements TraspasoAutomaticoUseCase {
+
+    // Se crea con el bean para que la serie exista en 0 desde el arranque; si no, increase() pierde el primer evento.
+    private final Counter traspasos = Metrics.counter("supplychain.traspasos", "tipo", "automatico");
 
     private final ResolverUmbralPort resolverUmbral;
     private final ConsultarExistenciasPort consultarExistencias;
@@ -73,6 +78,7 @@ public class TraspasoAutomaticoService implements TraspasoAutomaticoUseCase {
         // 4. Aplicar movimiento contable en inventario y persistir el traspaso
         ejecutarTraspaso.traspasar(tiendaId, varianteId, traspaso.getCantidad(), traspaso.getId());
         TraspasoInterno guardado = traspasoRepository.guardar(traspaso);
+        traspasos.increment();
 
         return Optional.of(guardado);
     }

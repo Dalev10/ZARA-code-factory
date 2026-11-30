@@ -31,6 +31,9 @@ import java.util.UUID;
  * se cachean en el JWT — para que quitarle un scope a un rol aplique de inmediato, sin
  * esperar a que expire el access token.
  *
+ * El token debe traer el emisor y la audiencia del sistema y un jti que no esté revocado
+ * (logout, ver AccessTokenRevocadoPort).
+ *
  * El principal que queda en el SecurityContext es un UsuarioActual (id + scopes), no un
  * objeto de dominio del módulo identity. Si el usuario no existe o no está ACTIVO, el
  * request sigue sin autenticar y SecurityConfig responde 401.
@@ -42,11 +45,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final SecretKey clave;
     private final ContextoAutorizacionPort contextoAutorizacionPort;
+    private final AccessTokenRevocadoPort accessTokenRevocadoPort;
 
     public JwtAuthenticationFilter(@Value("${app.security.jwt.secret}") String secreto,
-                                    ContextoAutorizacionPort contextoAutorizacionPort) {
+                                    ContextoAutorizacionPort contextoAutorizacionPort,
+                                    AccessTokenRevocadoPort accessTokenRevocadoPort) {
         this.clave = Keys.hmacShaKeyFor(secreto.getBytes(StandardCharsets.UTF_8));
         this.contextoAutorizacionPort = contextoAutorizacionPort;
+        this.accessTokenRevocadoPort = accessTokenRevocadoPort;
     }
 
     @Override
@@ -57,10 +63,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring("Bearer ".length());
             try {
-                Claims claims = Jwts.parser().verifyWith(clave).build().parseSignedClaims(token).getPayload();
+                Claims claims = Jwts.parser().verifyWith(clave)
+                        .requireIssuer(JwtClaimTypes.EMISOR).requireAudience(JwtClaimTypes.AUDIENCIA)
+                        .build().parseSignedClaims(token).getPayload();
                 // Un token de otro tipo (ej. el desafío de MFA de vida corta) NUNCA debe
                 // servir como access token, aunque esté firmado correctamente.
-                if (!JwtClaimTypes.TIPO_ACCESO.equals(claims.get(JwtClaimTypes.CLAIM_TIPO, String.class))) {
+                if (!JwtClaimTypes.TIPO_ACCESO.equals(claims.get(JwtClaimTypes.CLAIM_TIPO, String.class))
+                        || claims.getId() == null
+                        || accessTokenRevocadoPort.estaRevocado(UUID.fromString(claims.getId()))) {
                     SecurityContextHolder.clearContext();
                 } else {
                     UUID usuarioId = UUID.fromString(claims.getSubject());

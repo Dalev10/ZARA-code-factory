@@ -1,5 +1,6 @@
 package com.codefactory.supplychain.shared.security;
 
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.FilterChain;
@@ -29,7 +30,9 @@ class JwtAuthenticationFilterTest {
     private static final String SECRETO = "un-secreto-de-prueba-de-al-menos-32-bytes-de-largo";
 
     private final ContextoAutorizacionPort contextoAutorizacionPort = mock(ContextoAutorizacionPort.class);
-    private final JwtAuthenticationFilter filtro = new JwtAuthenticationFilter(SECRETO, contextoAutorizacionPort);
+    private final AccessTokenRevocadoPort accessTokenRevocadoPort = mock(AccessTokenRevocadoPort.class);
+    private final JwtAuthenticationFilter filtro =
+            new JwtAuthenticationFilter(SECRETO, contextoAutorizacionPort, accessTokenRevocadoPort);
 
     @AfterEach
     void limpiarContexto() {
@@ -127,6 +130,9 @@ class JwtAuthenticationFilterTest {
         SecretKey clave = Keys.hmacShaKeyFor(SECRETO.getBytes(StandardCharsets.UTF_8));
         Instant ahora = Instant.now();
         String tokenDeDesafio = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtClaimTypes.EMISOR)
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
                 .subject(UUID.randomUUID().toString())
                 .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_MFA_CHALLENGE)
                 .issuedAt(Date.from(ahora))
@@ -150,6 +156,10 @@ class JwtAuthenticationFilterTest {
         SecretKey otraClave = Keys.hmacShaKeyFor(
                 "xx-secreto-de-prueba-de-al-menos-32-bytes-de-largo".getBytes(StandardCharsets.UTF_8));
         String token = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtClaimTypes.EMISOR)
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
+                .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_ACCESO)
                 .subject(UUID.randomUUID().toString())
                 .issuedAt(Date.from(Instant.now()))
                 .expiration(Date.from(Instant.now().plusSeconds(900)))
@@ -167,15 +177,74 @@ class JwtAuthenticationFilterTest {
         verify(chain).doFilter(request, response);
     }
 
+    @Test
+    void unTokenRevocadoNoAutentica() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+        UUID jti = UUID.randomUUID();
+        when(accessTokenRevocadoPort.estaRevocado(jti)).thenReturn(true);
+
+        assertThat(autenticaCon(constructor(usuarioId, Duration.ofMinutes(15)).id(jti.toString()).compact(), usuarioId))
+                .isFalse();
+    }
+
+    @Test
+    void unTokenSinJtiNoAutentica() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+
+        assertThat(autenticaCon(constructor(usuarioId, Duration.ofMinutes(15)).id(null).compact(), usuarioId))
+                .isFalse();
+    }
+
+    @Test
+    void unTokenDeOtroEmisorNoAutentica() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+
+        assertThat(autenticaCon(constructor(usuarioId, Duration.ofMinutes(15)).issuer("otro-sistema").compact(),
+                usuarioId)).isFalse();
+    }
+
+    @Test
+    void unTokenParaOtraAudienciaNoAutentica() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+        String token = constructor(usuarioId, Duration.ofMinutes(15)).audience().single("otra-api").compact();
+
+        assertThat(autenticaCon(token, usuarioId)).isFalse();
+    }
+
+    @Test
+    void elControlDeTokensValidosSiAutentica() throws Exception {
+        UUID usuarioId = UUID.randomUUID();
+
+        assertThat(autenticaCon(generarToken(usuarioId, Duration.ofMinutes(15)), usuarioId)).isTrue();
+    }
+
+    /** Con el usuario activo: si no autentica, es por el token. */
+    private boolean autenticaCon(String token, UUID usuarioId) throws Exception {
+        when(contextoAutorizacionPort.resolver(usuarioId))
+                .thenReturn(Optional.of(new UsuarioActual(usuarioId, Set.of(), Set.of())));
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
+
+        filtro.doFilterInternal(request, mock(HttpServletResponse.class), mock(FilterChain.class));
+
+        return SecurityContextHolder.getContext().getAuthentication() != null;
+    }
+
     private static String generarToken(UUID usuarioId, Duration validezDesdeAhora) {
+        return constructor(usuarioId, validezDesdeAhora).compact();
+    }
+
+    private static JwtBuilder constructor(UUID usuarioId, Duration validezDesdeAhora) {
         SecretKey clave = Keys.hmacShaKeyFor(SECRETO.getBytes(StandardCharsets.UTF_8));
         Instant ahora = Instant.now();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtClaimTypes.EMISOR)
+                .audience().add(JwtClaimTypes.AUDIENCIA).and()
                 .subject(usuarioId.toString())
                 .claim(JwtClaimTypes.CLAIM_TIPO, JwtClaimTypes.TIPO_ACCESO)
                 .issuedAt(Date.from(ahora))
                 .expiration(Date.from(ahora.plus(validezDesdeAhora)))
-                .signWith(clave)
-                .compact();
+                .signWith(clave);
     }
 }
