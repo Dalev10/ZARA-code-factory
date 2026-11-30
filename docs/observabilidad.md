@@ -128,33 +128,59 @@ ese despliegue.
    curl -s --max-time 180 -H "Authorization: Bearer $METRICS_TOKEN" "$URL" | grep -m3 '^supplychain_'
    ```
 
-   `--max-time 180` cubre el arranque en frío de Render, que puede tardar más de un minuto.
+   `--max-time 180` cubre el arranque en frío de Render, que puede tardar más de un minuto
+   (medido: 100 s). El 401 de la primera línea no prueba que F3 esté desplegado: el build
+   anterior también responde 401 en esa ruta. La prueba es la segunda petición.
 
 ### 2. Stack de Grafana Cloud
 
-En grafana.com → *Create free account*. El stack que se crea define la URL
-(`https://<stack>.grafana.net`) y la región; elegir la más cercana a la del servicio en Render
-(*Settings → Region*). Invitar al resto del equipo desde *Administration → Users and access*.
+En grafana.com → *Create free account*. El registro crea el stack sin preguntarlo aparte: al
+terminar, el navegador queda en `https://<stack>.grafana.net`, que es la URL del stack. La
+tarjeta del stack, con su región, está en el portal de la cuenta (grafana.com → *My Account*).
+El plan gratuito admite un solo stack y la región no se cambia después; no afecta el
+funcionamiento, solo la latencia del scrape. La cuenta arranca con una prueba de 14 días del
+plan Pro y luego pasa al gratuito; todo lo de esta guía cabe en el gratuito.
+
+Al resto del equipo se lo invita con **Invite**, arriba a la derecha del stack.
 
 ### 3. Scrape job
 
-En el stack: **Connections** → mosaico **Metrics Endpoint** → configuración del scrape job:
+En el stack: **Connections** → **Add new connection** → buscar `Metrics Endpoint` → mosaico
+**Metrics Endpoint** → pestaña **Configuration details**:
 
 | Campo | Valor |
 |---|---|
-| Nombre | `supply-chain-mvp`, **exactamente**: se convierte en la etiqueta `job`, que usan el dashboard y las alertas |
+| Nombre | `supply-chain-mvp`, **exactamente**: se convierte en la etiqueta `scrape_job`, que usan el dashboard y la alerta `ApiSinResponder` |
 | URL | `https://<servicio>.onrender.com/actuator/prometheus` (HTTPS público, sin redirecciones) |
 | Intervalo | 1 minuto (el valor por defecto) |
 | Autenticación | **Bearer**, pegando solo el token, sin el prefijo `Bearer` |
 
-*Test connection*, y si responde bien, guardar: el scrape empieza de inmediato. Un error de
-tiempo de espera puede ser el arranque en frío; repetir la prueba un minuto después. Con
-scrape cada minuto, Render no llega a suspender el servicio (lo hace tras 15 minutos sin
-tráfico): unas 720 de las 750 horas gratuitas del mes.
+**Test Connection** y, si responde bien, **Save Scrape Job** (queda deshabilitado mientras la
+prueba falle); el scrape empieza de inmediato. La prueba espera mucho menos que un arranque en
+frío de Render: si dice *"did not return a valid response within the expected timeout"*,
+despertar antes el servicio abriendo `https://<servicio>.onrender.com/actuator/health` hasta
+ver `{"status":"UP"}`, y repetir. Con scrape cada minuto, Render no llega a suspender el
+servicio (lo hace tras 15 minutos sin tráfico): unas 720 de las 750 horas gratuitas del mes.
 
-Para comprobarlo: **Explore** → datasource `grafanacloud-<stack>-prom` →
-`up{job="supply-chain-mvp"}` debe valer 1, y `count({job="supply-chain-mvp"})` da el número
-de series (debe quedar muy por debajo de 10 000).
+La integración no se comporta como un Prometheus propio:
+
+- **no genera `up`**: el resultado de cada scrape está en
+  `metrics_endpoint_export_response_success`, 1 o 0, con el código HTTP en `status_code`;
+- **la etiqueta `job` no es el nombre del job**, sino
+  `integrations/metrics_endpoint/<id>-metrics-endpoint-supply-chain-mvp`; el nombre va en
+  `scrape_job`. No agrega `instance`.
+
+Por eso el dashboard y las alertas filtran por `scrape_job` (o no filtran: solo esta API
+publica esas métricas en el stack).
+
+Para comprobarlo: **Explore** → datasource `grafanacloud-<stack>-prom` → modo **Code**,
+*Options → Type* **Instant**:
+
+| Consulta | Resultado esperado |
+|---|---|
+| `metrics_endpoint_export_response_success{scrape_job="supply-chain-mvp"}` | 1, con `status_code="200"`. Con 0, `status_code` dice la causa: `401` token distinto del de Render, `5xx` Render caído o arrancando |
+| `count({scrape_job="supply-chain-mvp"})` | Número de series: unas 300, muy por debajo de 10 000 |
+| `count by (job, scrape_job, instance) ({application="supply-chain-mvp"})` | Las etiquetas que agregó la integración; `application` la pone la API, así que no depende de ellas |
 
 ### 4. Dashboard
 
@@ -188,7 +214,7 @@ Después, una regla por cada fila. **Alerts & IRM → Alert rules → + New aler
 
 | Regla | Consulta | Condición | Pending | Severidad |
 |---|---|---|---|---|
-| ApiSinResponder | `up{job="supply-chain-mvp"}` | IS BELOW 1 | 5m | critica |
+| ApiSinResponder | `min(metrics_endpoint_export_response_success{scrape_job="supply-chain-mvp"})` | IS BELOW 1 | 5m | critica |
 | ErroresDelServidor | `sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m]))` | IS ABOVE 0.05 | 5m | alta |
 | LatenciaAlta | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=~"/api/.*"}[5m])))` | IS ABOVE 1 | 10m | media |
 | ConexionesDeBaseAgotadas | `max(hikaricp_connections_pending)` | IS ABOVE 0 | 5m | alta |
@@ -198,8 +224,13 @@ Después, una regla por cada fila. **Alerts & IRM → Alert rules → + New aler
 | CuentasBloqueadas | `sum(increase(supplychain_seguridad_cuentas_bloqueadas_total[15m]))` | IS ABOVE 3 | 0s | media |
 | QuiebresEnAumento | `delta(sum(supplychain_quiebres_activos)[1h:])` | IS ABOVE 10 | 0s | media |
 
-Son las mismas reglas de `alertas.yml`, con la comparación pasada a la condición. A
-`ApiSinResponder` se le da 5 minutos y no 2, para que un arranque en frío no la dispare. Las
+Son las mismas reglas de `alertas.yml`, con la comparación pasada a la condición. Las
+diferencias están en `ApiSinResponder`:
+
+- usa `metrics_endpoint_export_response_success` en lugar de `up`, que Grafana Cloud no tiene;
+- su *No data* va en **Alerting**, no en *Normal*: si el scrape job se borra o deja de correr,
+  la serie desaparece y eso también es "no se puede leer la API";
+- se le da 5 minutos y no 2, para que un arranque en frío no la dispare. Las
 de severidad `media` quedan visibles en *Alert rules* pero no envían correo; para recibirlas
 también, agregar `media` a la política.
 

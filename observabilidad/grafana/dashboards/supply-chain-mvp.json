@@ -35,7 +35,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "1 = Prometheus lee las métricas de la API",
+      "description": "1 = se pueden leer las métricas de la API. En local lo dice up (Prometheus); en Grafana Cloud, metrics_endpoint_export_response_success (Metrics Endpoint no genera up)",
       "gridPos": {
         "h": 5,
         "w": 6,
@@ -55,7 +55,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "up{job=\"supply-chain-mvp\"}",
+          "expr": "min(up{job=\"supply-chain-mvp\"} or metrics_endpoint_export_response_success{scrape_job=\"supply-chain-mvp\"})",
           "legendFormat": ""
         }
       ],
