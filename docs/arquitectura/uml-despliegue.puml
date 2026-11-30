@@ -1,6 +1,6 @@
 @startuml uml-despliegue
 ' Diagrama de despliegue de supply-chain-mvp (backend). El frontend en Vercel queda fuera
-' del alcance de este entregable. «previsto» = existe en el diseño, todavía no en el código.
+' del alcance de este entregable.
 
 title Supply Chain MVP · Diagrama de despliegue (producción)
 
@@ -40,6 +40,9 @@ cloud "GitHub" as github {
     component "calidad\nQuality Gate" as jobCalidad
     component "desplegar\nsolo push a main" as jobDesplegar
   }
+  node "GitHub Actions · qa.yml\n(cada noche y a mano)" as qa <<executionEnvironment>> {
+    component "casos QA (*IT)\nimagen con docker compose" as jobQa
+  }
 }
 
 cloud "SonarCloud" as sonar {
@@ -49,7 +52,7 @@ cloud "SonarCloud" as sonar {
 cloud "Render · plan Free" as render {
   node "Render Edge\nTLS" as edge <<proxy>>
   node "Render Build" as build <<executionEnvironment>>
-  node "Web Service supplychain-api\nimagen eclipse-temurin:21-jre-alpine\n1 instancia · usuario app (sin root)" as servicio <<container>> {
+  node "Web Service supplychain-api\nimagen eclipse-temurin:21-jre-alpine\n1 instancia · 512 MB · usuario app (sin root)\nJAVA_TOOL_OPTIONS: heap 50 %, solo C1" as servicio <<container>> {
     node "JRE 21 · Tomcat embebido" as jre <<executionEnvironment>> {
       artifact "supply-chain-mvp.jar\nSpring Boot 4.1.1 · monolito modular" as jar {
         component "identity" as modIdentity
@@ -58,7 +61,7 @@ cloud "Render · plan Free" as render {
         component "ventas" as modVentas
         component "reposicion" as modReposicion
         component "shared" as modShared
-        component "logistica" as modLogistica <<previsto>> #F2F2F2;line:999999;line.dashed;text:777777
+        component "logistica" as modLogistica
       }
     }
   }
@@ -66,7 +69,13 @@ cloud "Render · plan Free" as render {
 
 cloud "Supabase" as supabase {
   node "Supavisor\nmodo session" as pooler <<proxy>>
-  database "PostgreSQL\nesquema Flyway V1–V28" as postgres
+  database "PostgreSQL\nesquema Flyway V1–V41" as postgres
+}
+
+cloud "Grafana Cloud · plan Free" as grafana {
+  component "Metrics Endpoint\nscrape cada 1 min" as scrape
+  database "Prometheus (Mimir)\n~300 series" as mimir
+  component "Dashboard (19 paneles)\n9 reglas de alerta → correo" as alertas
 }
 
 cloud "Have I Been Pwned" as hibp {
@@ -89,6 +98,11 @@ jre --> pooler : JDBC :5432\nTLS (sslmode=require)
 pooler --> postgres
 jre --> hibpApi : HTTPS\nprefijo SHA-1
 
+' --- Observabilidad
+scrape --> edge : HTTPS GET /actuator/prometheus\nBearer METRICS_TOKEN
+scrape --> mimir
+mimir --> alertas
+
 ' --- Entrega continua
 repo --> jobVerificar : PR / push
 jobVerificar --> jobCalidad : compilación\ny cobertura
@@ -97,6 +111,7 @@ jobCalidad --> jobDesplegar
 jobDesplegar --> build : deploy hook
 build --> repo : clona main
 build --> servicio : docker build
+repo --> jobQa : develop
 
 note right of jar
   <b>Módulos</b> (paquetes de un solo JAR)
@@ -104,18 +119,19 @@ note right of jar
   catalogo: categorías, templates, variantes (SKU)
   inventario: nodos, stock, kardex, carga y ajustes
   ventas: ventas, demanda no satisfecha, ventanas de quiebre
-  reposicion: umbrales y traspasos Bodega → Almacén
-  shared: seguridad JWT, CORS, OpenAPI, errores
-  logistica: «previsto», hoy solo estructura
+  reposicion: umbrales, traspasos Bodega → Almacén,
+    recomendaciones y órdenes de reabastecimiento al CD
+  logistica: despacho desde el CD, viajes y recepción
+  shared: seguridad JWT, CORS, OpenAPI, errores, métricas
 end note
 
 note bottom of servicio
   <b>Configuración</b> (variables de entorno de Render)
   SPRING_DATASOURCE_URL · SPRING_DATASOURCE_USERNAME
   SPRING_DATASOURCE_PASSWORD · JWT_SECRET
-  MFA_ENCRYPTION_KEY · CORS_ALLOWED_ORIGINS
+  MFA_ENCRYPTION_KEY · CORS_ALLOWED_ORIGINS · METRICS_TOKEN
   Render inyecta PORT y comprueba GET /actuator/health.
-  Se suspende sin tráfico: la primera petición tarda ~50 s.
+  El scrape de Grafana Cloud cada minuto evita que se suspenda.
   Auto-Deploy apagado: solo despliega el job «desplegar».
 end note
 
@@ -132,7 +148,6 @@ legend right
   | «proxy» | infraestructura del proveedor, no administrada por el equipo |
   | «executionEnvironment» | entorno que ejecuta artefactos |
   | «container» | servicio de contenedor |
-  | «previsto» (borde discontinuo) | definido en la arquitectura, sin implementar |
 endlegend
 
 @enduml

@@ -17,7 +17,7 @@ errores) está en Swagger y no se repite aquí.
 - **Errores:** cuerpo uniforme `ErrorResponse` desde `GlobalExceptionHandler`, también en los
   errores no previstos (500) y en los de Spring MVC (404, 405, 415).
 - **Estado:** 27 de noviembre de 2026, sobre `develop` (igual a `main`): **113 endpoints en
-  30 controladores y 6 módulos**.
+  29 controladores y 6 módulos**.
 
 ## Criterio de prioridad
 

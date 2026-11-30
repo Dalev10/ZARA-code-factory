@@ -1,9 +1,24 @@
-# Entregables de arquitectura · Sprint 2
+# Entregables de arquitectura
 
-Índice de los seis entregables de arquitectura de software. Cada uno vive junto al código
-que describe, así que cambia en el mismo pull request que el sistema. La versión para
-entregar, con portada y capturas, es el documento Word del equipo; este archivo es su
-fuente en el repositorio.
+Índice de los entregables de arquitectura de software. Cada uno vive junto al código que
+describe, así que cambia en el mismo pull request que el sistema. La versión para entregar, con
+portada y capturas, es el documento Word del equipo; este archivo es su fuente en el repositorio.
+
+## Sprint 3
+
+| # | Entregable | Dónde está | En una línea |
+|---|---|---|---|
+| 1 | Refinamiento de APIs | [`arquitectura/apis-priorizadas.md`](arquitectura/apis-priorizadas.md) y Swagger | 113 operaciones priorizadas; el 403 nombra el scope real; errores no previstos con `ErrorResponse` |
+| 2 | Contenedores y orquestación | [`contenedores.md`](contenedores.md), `Dockerfile`, `docker-compose.yml` | JVM ajustada midiendo con 512 MB (arranque de 75 a 35 s); Render como orquestador; por qué no Kubernetes |
+| 3 | Observabilidad con Prometheus y Grafana | [`observabilidad.md`](observabilidad.md), `observabilidad/` | Métricas de negocio y seguridad con token; Prometheus y Grafana en local; Grafana Cloud con 19 paneles y 9 alertas |
+| 4 | Pruebas de integración | [`pruebas-integracion.md`](pruebas-integracion.md), `.github/workflows/qa.yml` | 71 clases contra PostgreSQL real; 1097 pruebas; casos QA y prueba de la imagen cada noche |
+| 5 | Aseguramiento mediante tokens | [`arquitectura/modelo-tokens.md`](arquitectura/modelo-tokens.md) | JWT con `iss`, `aud` y `jti` revocable; límite por IP (H-03); CORS contra CSRF (H-04) |
+
+El diagrama de despliegue ([`arquitectura/uml-despliegue.puml`](arquitectura/uml-despliegue.puml))
+se actualizó con Grafana Cloud, el workflow QA, el módulo de logística y el esquema V41.
+Evidencias en [`evidencias/`](evidencias/).
+
+## Sprint 2
 
 | # | Entregable | Dónde está | En una línea |
 |---|---|---|---|

@@ -7,9 +7,9 @@ igual contra Supabase.
 
 ## Clasificación
 
-| Nivel | Qué prueba | Herramientas | Clases | Pruebas | Dónde corre |
+| Nivel | Qué prueba | Herramientas | Clases | Métodos de prueba | Dónde corre |
 |---|---|---|---|---|---|
-| **HTTP de extremo a extremo** | Petición → seguridad (JWT, scopes, alcance por tienda) → servicio → PostgreSQL → respuesta JSON | `@SpringBootTest`, MockMvc, Testcontainers | 36 | 306 | Cada PR (`verificar`) |
+| **HTTP de extremo a extremo** | Petición → seguridad (JWT, scopes, alcance por tienda) → servicio → PostgreSQL → respuesta JSON | `@SpringBootTest`, MockMvc, Testcontainers | 36 | 296 | Cada PR (`verificar`) |
 | **Servicio con base real** | Concurrencia, reintentos, eventos entre módulos y consultas que solo se validan con PostgreSQL | `@SpringBootTest`, Testcontainers | 7 | 42 | Cada PR |
 | **Persistencia** | Adaptadores JPA, consultas, restricciones e índices del esquema | `@DataJpaTest`, Testcontainers | 22 | 121 | Cada PR |
 | **Migraciones** | Que una migración de Flyway transforme datos existentes como se espera | Flyway, Testcontainers | 5 | 8 | Cada PR |
@@ -17,8 +17,9 @@ igual contra Supabase.
 | **Aceptación (QA)** | Casos de prueba del equipo QA sobre la API levantada en un puerto real | REST Assured, Failsafe (`*IT`) | 18 | 53 (38 ejecutables) | Cada noche y a mano (`qa.yml`) |
 | **Imagen Docker** | La imagen de producción arranca con compose, responde y aplica su configuración | `docker compose`, curl | — | 6 comprobaciones | Cada noche y a mano (`qa.yml`) |
 
-Fuera de la integración quedan 88 clases de pruebas unitarias (591 pruebas): dominio, servicios
-con puertos simulados y filtros, sin contexto de Spring ni base de datos.
+Fuera de la integración quedan 88 clases de pruebas unitarias (591 métodos): dominio, servicios
+con puertos simulados y filtros, sin contexto de Spring ni base de datos. Sin contar QA son 1059
+métodos; Maven ejecuta 1097 pruebas porque los métodos parametrizados corren una vez por caso.
 
 ### Qué cubre el nivel HTTP
 
